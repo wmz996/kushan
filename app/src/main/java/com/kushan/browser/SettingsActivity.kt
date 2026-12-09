@@ -174,7 +174,7 @@ class SettingsActivity : AppCompatActivity() {
             input("接口地址", Prefs.apiBase, "https://api.openai.com/v1") { Prefs.apiBase = it; build() }
         }
         row("API Key", if (Prefs.apiKey.isBlank()) "未填写" else "已填写") {
-            input("API Key", Prefs.apiKey, "sk-...") { Prefs.apiKey = it; build() }
+            input("API Key", Prefs.apiKey, "sk-...", password = true) { Prefs.apiKey = it; build() }
         }
         row("模型", Prefs.apiModel.ifBlank { "gpt-4o-mini" }) {
             input("模型名", Prefs.apiModel, "gpt-4o-mini") { Prefs.apiModel = it; build() }
@@ -202,6 +202,7 @@ class SettingsActivity : AppCompatActivity() {
         cur: String,
         hint: String,
         long: Boolean = false,
+        password: Boolean = false,
         onOk: (String) -> Unit
     ) {
         val et = EditText(this)
@@ -210,7 +211,10 @@ class SettingsActivity : AppCompatActivity() {
         et.setTextColor(Color.parseColor("#E8EDEA"))
         et.setTextSize(14f)
         et.setPadding(Util.dp(this, 20f), Util.dp(this, 10f), Util.dp(this, 20f), Util.dp(this, 10f))
-        et.inputType = if (long) InputType.TYPE_CLASS_TEXT else InputType.TYPE_CLASS_TEXT
+        et.inputType = when {
+            password -> InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
+            else -> InputType.TYPE_CLASS_TEXT
+        }
         val wrap = LinearLayout(this)
         wrap.setPadding(Util.dp(this, 8f), Util.dp(this, 6f), Util.dp(this, 8f), 0)
         wrap.addView(et)
