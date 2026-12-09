@@ -78,11 +78,12 @@ Credentials → Android Keystore
 ## 当前已实现的拆分
 
 本阶段已从 `BrowserActivity` 抽出：
-- `TabRepository`：标签创建、顺序、选中、删除和 URL 会话序列化/恢复。
-- `WebViewFactory`：统一 WebView 创建和基础配置入口。
-- `IncomingShareHandler`：独立解析 ACTION_VIEW、ACTION_SEND 等输入并校验 HTTP(S) URL。
+- `TabRepository`：只管理标签元数据、顺序、选中、删除和 URL 会话序列化/恢复，不持有 WebView。
+- `WebViewFactory`：统一创建 WebView 并应用基础配置。
+- `WebViewHost`：按 tab ID 管理 WebView 实例，统一创建、挂载、移除和销毁。
+- `IncomingShareHandler`：独立解析 ACTION_VIEW、ACTION_SEND、ACTION_SEND_MULTIPLE 等输入并校验 HTTP(S) URL。
 
-当前仍有明确的过渡状态：`Tab` 对象暂时仍持有 WebView，`BrowserActivity` 仍包含 WebViewClient / WebChromeClient 回调、窗口创建和下载交互。下一阶段要将 WebView 实例迁入 WebViewHost，并把客户端回调和下载入口拆开；不能把这次初步抽离描述成已经完成模块化。
+当前仍有明确的过渡状态：`BrowserActivity` 仍包含 WebViewClient / WebChromeClient 回调、导航实现、窗口创建、文件选择和下载交互。下一阶段要继续抽出 BrowserWebViewClient、BrowserChromeClient、NavigationController、TabLifecycleManager 和 DownloadUseCase；不能把当前拆分描述成已经完成全部模块化。
 
 ## 数据与存储边界
 
