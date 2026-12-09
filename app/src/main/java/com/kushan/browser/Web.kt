@@ -1,0 +1,127 @@
+package com.kushan.browser
+
+import android.annotation.SuppressLint
+import android.content.Context
+import android.graphics.Color
+import android.view.View
+import android.webkit.CookieManager
+import android.webkit.WebSettings
+import android.webkit.WebView
+import java.util.Locale
+
+object Web {
+
+    const val UA_DESKTOP =
+        "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36"
+    const val UA_IPHONE =
+        "Mozilla/5.0 (iPhone; CPU iPhone OS 17_4 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.4 Mobile/15E148 Safari/604.1"
+
+    /** 桌面版布局宽度（CSS px）。1280 差不多是笔记本的一半，手机上能看到排版骨架 */
+    const val DESKTOP_WIDTH = 1280
+
+    @SuppressLint("SetJavaScriptEnabled")
+    fun configure(w: WebView, desktop: Boolean) {
+        val s = w.settings
+        s.javaScriptEnabled = true
+        s.domStorageEnabled = true
+        s.databaseEnabled = true
+        s.setSupportZoom(true)
+        s.builtInZoomControls = true
+        s.displayZoomControls = false
+        s.useWideViewPort = true
+        s.loadWithOverviewMode = false
+        s.textZoom = Prefs.textZoom
+        s.mediaPlaybackRequiresUserGesture = false
+        s.mixedContentMode = WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE
+        s.cacheMode = WebSettings.LOAD_DEFAULT
+        s.blockNetworkImage = false
+        s.javaScriptCanOpenWindowsAutomatically = false
+        s.userAgentString = uaFor(desktop)
+        try {
+            s.forceDark = WebSettings.FORCE_DARK_OFF
+        } catch (e: Throwable) {
+        }
+        w.setBackgroundColor(Color.parseColor("#121517"))
+        w.isHorizontalScrollBarEnabled = false
+        w.overScrollMode = View.OVER_SCROLL_NEVER
+        CookieManager.getInstance().setAcceptCookie(true)
+        CookieManager.getInstance().setAcceptThirdPartyCookies(w, true)
+    }
+
+    fun uaFor(desktop: Boolean): String {
+        if (desktop) return if (Prefs.ua.isNotBlank()) Prefs.ua else UA_DESKTOP
+        return if (Prefs.ua.isNotBlank()) Prefs.ua else UA_IPHONE
+    }
+
+    /**
+     * 桌面版的关键：把 viewport 改成 1280 宽，initial-scale 压到能塞进屏幕。
+     * 手机站点通常自己写 viewport，所以要在 DOMContentLoaded 和延迟后再补一次；
+     * 单页应用路由切换后也可能改回来，所以还有 onPageCommitVisible 兜底。
+     */
+    fun applyDesktop(w: WebView) {
+        val d = w.context.resources.displayMetrics
+        val cssWidth = d.widthPixels / d.density
+        val scale = (cssWidth / DESKTOP_WIDTH.toFloat()).coerceIn(0.18f, 1f)
+        val sc = String.format(Locale.US, "%.3f", scale)
+        val js = """
+            (function(){
+              try{
+                var W=$DESKTOP_WIDTH, S=$sc;
+                function fix(){
+                  var m=document.querySelector('meta[name=viewport]');
+                  if(!m){m=document.createElement('meta');m.setAttribute('name','viewport');
+                    (document.head||document.documentElement).appendChild(m);}
+                  var c='width='+W+', initial-scale='+S+', minimum-scale=0.15, maximum-scale=6, user-scalable=yes';
+                  if(m.getAttribute('content')!==c) m.setAttribute('content',c);
+                  var de=document.documentElement;
+                  de.style.webkitTextSizeAdjust='100%';
+                  de.style.textSizeAdjust='100%';
+                }
+                fix();
+                if(document.readyState!=='complete'){
+                  document.addEventListener('DOMContentLoaded',fix,{once:true});
+                  window.addEventListener('load',fix,{once:true});
+                }
+                setTimeout(fix,120); setTimeout(fix,600); setTimeout(fix,1600);
+              }catch(e){}
+            })();
+        """.trimIndent()
+        w.evaluateJavascript(js, null)
+    }
+
+    /** 夜间模式：整体反色 + 图片再反回来 */
+    fun applyNight(w: WebView, on: Boolean) {
+        val js = if (on) """
+            (function(){
+              var id='__ksn_night';
+              if(document.getElementById(id)) return;
+              var s=document.createElement('style');s.id=id;
+              s.textContent='html{background:#111!important}body{background:#111!important;'+
+                'filter:invert(1) hue-rotate(180deg)}'+
+                'img,video,canvas,svg,iframe,picture,[style*="background-image"]{filter:invert(1) hue-rotate(180deg)!important}';
+              (document.head||document.documentElement).appendChild(s);
+            })();
+        """ else """
+            (function(){var e=document.getElementById('__ksn_night');if(e)e.remove();})();
+        """
+        w.evaluateJavascript(js, null)
+    }
+
+    fun pageMetaJs(): String = """
+        (function(){
+          try{
+            var t=document.title||'';
+            var d=document.querySelector('meta[name=description]');
+            return JSON.stringify({title:t,desc:d?d.content:'',url:location.href});
+          }catch(e){return JSON.stringify({title:'',desc:'',url:''});}
+        })();
+    """.trimIndent()
+
+    fun injectCss(w: WebView, css: String) {
+        val js = "(function(){var s=document.createElement('style');s.textContent=" +
+                org.json.JSONObject.quote(css) + ";(document.head||document.documentElement).appendChild(s);})();"
+        w.evaluateJavascript(js, null)
+    }
+
+    fun keepScreenOnNoop(c: Context) {}
+}

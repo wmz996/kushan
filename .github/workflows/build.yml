@@ -1,0 +1,52 @@
+name: build-apk
+
+on:
+  push:
+    branches: [ main ]
+    tags: [ 'v*' ]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v3
+        with:
+          gradle-version: '8.9'
+
+      - name: Build debug APK
+        run: gradle :app:assembleDebug --no-daemon --stacktrace
+
+      - name: Rename apk
+        run: cp app/build/outputs/apk/debug/app-debug.apk kushan.apk
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: kushan-apk
+          path: kushan.apk
+
+      - name: Publish rolling release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: latest
+          name: 枯山浏览器 · 最新构建
+          body: |
+            自动构建的调试版 APK，直接下载安装即可。
+            安装前需要在系统里允许「安装未知来源应用」。
+            debug 签名，仅自用，别拿去上架。
+          files: kushan.apk
+          make_latest: true
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
