@@ -697,7 +697,7 @@ class BrowserActivity : AppCompatActivity() {
 
         if (Intent.ACTION_SEND == source.action) {
             val shared = source.getCharSequenceExtra(Intent.EXTRA_TEXT)?.toString()?.trim().orEmpty()
-            val match = Regex("""https?://\\S+""", RegexOption.IGNORE_CASE)
+            val match = Regex("""https?://\S+""", RegexOption.IGNORE_CASE)
                 .find(shared)
                 ?.value
                 ?.trimEnd('.', ',', ';', ')', ']', '}', '，', '。', '；')
