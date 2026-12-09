@@ -48,8 +48,10 @@ class BrowserActivity : AppCompatActivity() {
     private lateinit var btnMenu: TextView
 
     private val tabRepository = TabRepository()
+    private val webViewHost = WebViewHost()
     private val tabs: List<Tab> get() = tabRepository.tabs
     private val current: Tab? get() = tabRepository.current
+    private val Tab.web: WebView get() = webViewHost.require(id)
     private var desktop = true
 
     private var fileCb: ValueCallback<Array<Uri>>? = null
@@ -129,10 +131,10 @@ class BrowserActivity : AppCompatActivity() {
     // ---------------- 标签 ----------------
 
     private fun newTab(url: String, select: Boolean = true): Tab {
-        val w = WebViewFactory.create(this, desktop)
-        val tab = tabRepository.create(w)
+        val tab = tabRepository.create()
+        val w = webViewHost.create(this, tab.id, desktop)
         hook(tab)
-        container.addView(w)
+        webViewHost.attach(container, tab.id)
         // TabRepository owns tab ordering and selection state.
         if (select) select(tab)
         w.loadUrl(url)
@@ -157,11 +159,7 @@ class BrowserActivity : AppCompatActivity() {
         val wasCurrent = current === tab
         val idx = tabRepository.remove(tab)
         if (idx < 0) return
-        container.removeView(tab.web)
-        try {
-            tab.web.destroy()
-        } catch (e: Exception) {
-        }
+        webViewHost.destroy(container, tab.id)
         if (wasCurrent) select(tabs[(idx - 1).coerceAtLeast(0)])
         refreshTabs()
     }
@@ -737,11 +735,7 @@ class BrowserActivity : AppCompatActivity() {
 
     override fun onDestroy() {
         saveTabs()
-        tabs.toList().forEach { tab ->
-            tab.web.stopLoading()
-            container.removeView(tab.web)
-            tab.web.destroy()
-        }
+        webViewHost.destroyAll(container)
         tabRepository.clear()
         super.onDestroy()
     }
