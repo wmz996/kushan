@@ -154,6 +154,7 @@ class BrowserActivity : AppCompatActivity() {
             tab.web.loadUrl(Prefs.HOME)
             return
         }
+        val wasCurrent = current === tab
         val idx = tabRepository.remove(tab)
         if (idx < 0) return
         container.removeView(tab.web)
@@ -161,7 +162,6 @@ class BrowserActivity : AppCompatActivity() {
             tab.web.destroy()
         } catch (e: Exception) {
         }
-        val wasCurrent = current === tab
         if (wasCurrent) select(tabs[(idx - 1).coerceAtLeast(0)])
         refreshTabs()
     }
