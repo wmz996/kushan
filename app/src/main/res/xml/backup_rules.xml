@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<full-backup-content>
+    <!-- Never copy website cookies, login sessions, or WebView profile data to cloud backup. -->
+    <exclude domain="root" path="app_webview/" />
+    <!-- Translation credentials are stored separately and encrypted with Android Keystore. -->
+    <exclude domain="sharedpref" path="kushan_secrets.xml" />
+</full-backup-content>

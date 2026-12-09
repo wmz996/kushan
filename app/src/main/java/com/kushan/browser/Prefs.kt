@@ -8,10 +8,12 @@ object Prefs {
     const val HOME = "file:///android_asset/home.html"
 
     private lateinit var sp: SharedPreferences
+    private lateinit var secretSp: SharedPreferences
 
     fun init(c: Context) {
         if (!::sp.isInitialized) {
             sp = c.applicationContext.getSharedPreferences("kushan", Context.MODE_PRIVATE)
+            secretSp = c.applicationContext.getSharedPreferences("kushan_secrets", Context.MODE_PRIVATE)
         }
     }
 
@@ -65,9 +67,25 @@ object Prefs {
         get() = sp.getString("api_base", "") ?: ""
         set(v) = edit { putString("api_base", v) }
 
+    /**
+     * API keys are encrypted with an Android Keystore AES-GCM key.
+     * Migrate the previous plaintext preference once, then remove it.
+     */
     var apiKey: String
-        get() = sp.getString("api_key", "") ?: ""
-        set(v) = edit { putString("api_key", v) }
+        get() {
+            val encrypted = SecretStore.read(secretSp, "api_key_enc")
+            if (encrypted.isNotEmpty()) return encrypted
+            val legacy = sp.getString("api_key", "") ?: ""
+            if (legacy.isNotEmpty()) {
+                SecretStore.write(secretSp, "api_key_enc", legacy)
+                sp.edit().remove("api_key").apply()
+            }
+            return legacy
+        }
+        set(v) {
+            SecretStore.write(secretSp, "api_key_enc", v)
+            sp.edit().remove("api_key").apply()
+        }
 
     var apiModel: String
         get() = sp.getString("api_model", "") ?: ""

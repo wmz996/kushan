@@ -22,11 +22,37 @@ object Downloader {
 
     val client: OkHttpClient by lazy {
         OkHttpClient.Builder()
-            .followRedirects(true)
-            .followSslRedirects(true)
+            .followRedirects(false)
+            .followSslRedirects(false)
             .connectTimeout(20, TimeUnit.SECONDS)
             .readTimeout(90, TimeUnit.SECONDS)
             .build()
+    }
+
+    /**
+     * Follow redirects manually so CookieManager cookies are fetched again for each
+     * destination host. Never forward a source site's Cookie header to another host.
+     */
+    private fun executeWithSafeRedirects(
+        initialUrl: String,
+        buildRequest: (String) -> Request
+    ): okhttp3.Response {
+        var current = initialUrl
+        repeat(10) {
+            val response = client.newCall(buildRequest(current)).execute()
+            val location = response.header("Location")
+            if (response.code !in setOf(301, 302, 303, 307, 308) || location.isNullOrBlank()) {
+                return response
+            }
+            val next = response.request.url.resolve(location)
+            response.close()
+            if (next == null || next.scheme !in setOf("http", "https") ||
+                (response.request.url.scheme == "https" && next.scheme != "https")) {
+                throw java.io.IOException("Unsafe redirect target")
+            }
+            current = next.toString()
+        }
+        throw java.io.IOException("Too many redirects")
     }
 
     fun request(url: String): Request {
@@ -47,12 +73,13 @@ object Downloader {
     fun probe(url: String): Pair<Long, String> {
         var mime = ""
         try {
-            val head = Request.Builder()
-                .url(url)
-                .head()
-                .header("User-Agent", Web.UA_DESKTOP)
-                .build()
-            client.newCall(head).execute().use { r ->
+            executeWithSafeRedirects(url) { target ->
+                Request.Builder()
+                    .url(target)
+                    .head()
+                    .header("User-Agent", Web.UA_DESKTOP)
+                    .build()
+            }.use { r ->
                 mime = r.header("Content-Type") ?: ""
                 val len = r.header("Content-Length")?.toLongOrNull() ?: -1L
                 if (len > 0) return Pair(len, mime)
@@ -60,8 +87,9 @@ object Downloader {
         } catch (e: Exception) {
         }
         try {
-            val rq = request(url).newBuilder().header("Range", "bytes=0-1").build()
-            client.newCall(rq).execute().use { r ->
+            executeWithSafeRedirects(url) { target ->
+                request(target).newBuilder().header("Range", "bytes=0-1").build()
+            }.use { r ->
                 if (mime.isBlank()) mime = r.header("Content-Type") ?: ""
                 val cr = r.header("Content-Range")
                 if (cr != null && cr.contains('/')) {
@@ -158,7 +186,7 @@ object Downloader {
         pool.execute {
             var saved: Saved? = null
             try {
-                val resp = client.newCall(request(url)).execute()
+                val resp = executeWithSafeRedirects(url) { target -> request(target) }
                 resp.use { r ->
                     if (r.isSuccessful) {
                         val mime = r.header("Content-Type")?.substringBefore(';')?.trim()
