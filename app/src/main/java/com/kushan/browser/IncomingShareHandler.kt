@@ -11,7 +11,7 @@ object IncomingShareHandler {
 
         source.getStringExtra("url")
             ?.trim()
-            ?.takeIf(Util::isHttp)
+            ?.takeIf { Util.isHttp(it) }
             ?.let { return it }
 
         if (Intent.ACTION_VIEW == source.action) {
