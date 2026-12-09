@@ -17,6 +17,7 @@ import android.webkit.ValueCallback
 import android.webkit.WebChromeClient
 import android.webkit.WebResourceRequest
 import android.webkit.WebSettings
+import android.webkit.SslErrorHandler
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import android.widget.EditText
@@ -285,6 +286,36 @@ class BrowserActivity : AppCompatActivity() {
 
             override fun onPageCommitVisible(view: WebView?, url: String?) {
                 if (view != null && desktop && !isAsset(tab.url)) Web.applyDesktop(view)
+            }
+
+            override fun onReceivedError(
+                view: WebView?,
+                request: WebResourceRequest?,
+                error: android.webkit.WebResourceError?
+            ) {
+                if (request?.isForMainFrame == true && tab === current) {
+                    val detail = "网页加载失败：${error?.errorCode ?: "未知"} ${error?.description ?: ""}"
+                    toast(detail)
+                }
+            }
+
+            override fun onReceivedHttpError(
+                view: WebView?,
+                request: WebResourceRequest?,
+                errorResponse: android.webkit.WebResourceResponse?
+            ) {
+                if (request?.isForMainFrame == true && tab === current) {
+                    toast("网页返回 HTTP ${errorResponse?.statusCode ?: "错误"}")
+                }
+            }
+
+            override fun onReceivedSslError(
+                view: WebView?,
+                handler: SslErrorHandler?,
+                error: android.net.http.SslError?
+            ) {
+                handler?.cancel()
+                if (tab === current) toast("网站证书验证失败，已阻止连接")
             }
 
             override fun shouldOverrideUrlLoading(
