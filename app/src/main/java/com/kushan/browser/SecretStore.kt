@@ -15,7 +15,6 @@ import javax.crypto.spec.GCMParameterSpec
  * Website passwords are deliberately not stored by Kushan.
  */
 object SecretStore {
-    private const val STORE = "kushan_secrets"
     private const val KEY_ALIAS = "kushan.translation.api-key.v1"
     private const val TRANSFORMATION = "AES/GCM/NoPadding"
     private const val TAG_BITS = 128
