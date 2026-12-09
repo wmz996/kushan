@@ -105,6 +105,11 @@ object Translation {
         val base = Prefs.apiBase.trim().ifBlank { "https://api.openai.com/v1" }
         val key = Prefs.apiKey.trim()
         val model = Prefs.apiModel.trim().ifBlank { "gpt-4o-mini" }
+        // Never send a configured bearer key over cleartext HTTP except to loopback.
+        if (key.isNotEmpty() && base.startsWith("http://", ignoreCase = true)) {
+            val host = try { java.net.URI(base).host?.lowercase() } catch (_: Exception) { null }
+            if (host !in setOf("localhost", "127.0.0.1", "::1")) return items
+        }
         val out = ArrayList<String>(items.size)
         val chunk = 24
         var i = 0
