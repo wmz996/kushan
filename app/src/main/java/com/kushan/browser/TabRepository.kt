@@ -1,19 +1,13 @@
 package com.kushan.browser
 
-import android.webkit.WebView
 import org.json.JSONArray
 
-/**
- * Owns tab ordering, selection and URL-only session persistence.
- *
- * Transitional note: Tab still holds its WebView in this first extraction.
- * The next lifecycle step moves WebView instances behind WebViewHost so this
- * repository becomes metadata-only without changing the UI contract again.
- */
-class Tab(val id: Int, val web: WebView) {
-    var title: String = ""
+/** Owns tab metadata, ordering, selection and URL-only session persistence. */
+data class Tab(
+    val id: Int,
+    var title: String = "",
     var url: String = ""
-}
+)
 
 class TabRepository {
     private val mutableTabs = mutableListOf<Tab>()
@@ -25,8 +19,8 @@ class TabRepository {
     var current: Tab? = null
         private set
 
-    fun create(webView: WebView): Tab {
-        val tab = Tab(nextId++, webView)
+    fun create(): Tab {
+        val tab = Tab(nextId++)
         mutableTabs.add(tab)
         return tab
     }
