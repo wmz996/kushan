@@ -36,6 +36,7 @@ object Web {
         s.cacheMode = WebSettings.LOAD_DEFAULT
         s.blockNetworkImage = false
         s.javaScriptCanOpenWindowsAutomatically = false
+        s.setSupportMultipleWindows(true)
         s.userAgentString = uaFor(desktop)
         try {
             s.forceDark = WebSettings.FORCE_DARK_OFF
