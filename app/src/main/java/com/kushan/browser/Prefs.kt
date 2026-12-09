@@ -8,10 +8,12 @@ object Prefs {
     const val HOME = "file:///android_asset/home.html"
 
     private lateinit var sp: SharedPreferences
+    private lateinit var secretSp: SharedPreferences
 
     fun init(c: Context) {
         if (!::sp.isInitialized) {
             sp = c.applicationContext.getSharedPreferences("kushan", Context.MODE_PRIVATE)
+            secretSp = c.applicationContext.getSharedPreferences("kushan_secrets", Context.MODE_PRIVATE)
         }
     }
 
@@ -71,17 +73,17 @@ object Prefs {
      */
     var apiKey: String
         get() {
-            val encrypted = SecretStore.read(sp, "api_key_enc")
+            val encrypted = SecretStore.read(secretSp, "api_key_enc")
             if (encrypted.isNotEmpty()) return encrypted
             val legacy = sp.getString("api_key", "") ?: ""
             if (legacy.isNotEmpty()) {
-                SecretStore.write(sp, "api_key_enc", legacy)
+                SecretStore.write(secretSp, "api_key_enc", legacy)
                 sp.edit().remove("api_key").apply()
             }
             return legacy
         }
         set(v) {
-            SecretStore.write(sp, "api_key_enc", v)
+            SecretStore.write(secretSp, "api_key_enc", v)
             sp.edit().remove("api_key").apply()
         }
 
