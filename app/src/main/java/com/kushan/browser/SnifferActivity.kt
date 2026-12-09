@@ -177,22 +177,22 @@ class SnifferActivity : AppCompatActivity() {
         override fun getItemCount(): Int = shown.size
 
         override fun onBindViewHolder(h: VH, position: Int) {
-            val it = shown[position]
-            h.name.text = it.title()
-            h.meta.text = it.meta()
+            val item = shown[position]
+            h.name.text = item.title()
+            h.meta.text = item.meta()
             h.cb.setOnCheckedChangeListener(null)
-            h.cb.isChecked = it.checked
+            h.cb.isChecked = item.checked
             h.cb.setOnCheckedChangeListener { _, checked ->
-                it.checked = checked
+                item.checked = checked
                 updateLabel()
             }
             h.itemView.setOnClickListener {
-                it.checked = !it.checked
-                h.cb.isChecked = it.checked
+                item.checked = !item.checked
+                h.cb.isChecked = item.checked
             }
             h.itemView.setOnLongClickListener {
                 val clip = getSystemService(CLIPBOARD_SERVICE) as android.content.ClipboardManager
-                clip.setPrimaryClip(android.content.ClipData.newPlainText("url", it.url))
+                clip.setPrimaryClip(android.content.ClipData.newPlainText("url", item.url))
                 Toast.makeText(this@SnifferActivity, "链接已复制", Toast.LENGTH_SHORT).show()
                 true
             }
