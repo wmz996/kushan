@@ -46,7 +46,8 @@ object Downloader {
             }
             val next = response.request.url.resolve(location)
             response.close()
-            if (next == null || next.scheme !in setOf("http", "https")) {
+            if (next == null || next.scheme !in setOf("http", "https") ||
+                (response.request.url.scheme == "https" && next.scheme != "https")) {
                 throw java.io.IOException("Unsafe redirect target")
             }
             current = next.toString()
