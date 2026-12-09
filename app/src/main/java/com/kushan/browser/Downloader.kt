@@ -73,11 +73,6 @@ object Downloader {
     fun probe(url: String): Pair<Long, String> {
         var mime = ""
         try {
-            val head = Request.Builder()
-                .url(url)
-                .head()
-                .header("User-Agent", Web.UA_DESKTOP)
-                .build()
             executeWithSafeRedirects(url) { target ->
                 Request.Builder()
                     .url(target)
