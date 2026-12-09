@@ -273,7 +273,7 @@ class BrowserActivity : AppCompatActivity() {
                 if (tab === current) {
                     progress.visibility = View.GONE
                     if (!urlEdit.hasFocus()) urlEdit.setText(displayUrl(tab.url))
-                    if (desktop) Web.applyDesktop(view)
+                    if (desktop && !isAsset(tab.url)) Web.applyDesktop(view)
                     Web.applyNight(view, Prefs.night)
                     afterLoad(view, tab.url)
                     updateNav()
@@ -283,7 +283,7 @@ class BrowserActivity : AppCompatActivity() {
             }
 
             override fun onPageCommitVisible(view: WebView?, url: String?) {
-                if (view != null && desktop) Web.applyDesktop(view)
+                if (view != null && desktop && !isAsset(tab.url)) Web.applyDesktop(view)
             }
 
             override fun shouldOverrideUrlLoading(
@@ -399,6 +399,9 @@ class BrowserActivity : AppCompatActivity() {
     }
 
     // ---------------- 导航 ----------------
+
+    private fun isAsset(u: String): Boolean =
+        u.startsWith(Prefs.HOME) || u.startsWith("file:///android_asset")
 
     private fun displayUrl(u: String): String =
         if (u.startsWith(Prefs.HOME) || u.startsWith("file:///android_asset")) "" else u

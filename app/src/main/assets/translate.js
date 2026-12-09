@@ -26,7 +26,7 @@ function __ksn_collect() {
       window.__ksn_nodes.push(n);
       window.__ksn_orig[out.length] = raw;
       out.push({ i: out.length, t: s });
-      if (out.length >= 400) break;
+      if (out.length >= 220) break;
     }
     return JSON.stringify(out);
   } catch (e) {

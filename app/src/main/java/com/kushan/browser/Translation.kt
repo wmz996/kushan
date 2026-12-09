@@ -20,7 +20,8 @@ import java.util.concurrent.TimeUnit
  */
 object Translation {
 
-    private val pool = Executors.newFixedThreadPool(3)
+    private val pool = Executors.newFixedThreadPool(2)
+    private val netPool = Executors.newFixedThreadPool(4)
     private val cache = ConcurrentHashMap<String, String>()
     private val main = Handler(Looper.getMainLooper())
 
@@ -55,7 +56,7 @@ object Translation {
                 done.countDown()
                 continue
             }
-            pool.execute {
+            netPool.execute {
                 try {
                     slot[idx] = googleOne(text, target) ?: text
                 } catch (e: Exception) {
