@@ -36,11 +36,6 @@ import androidx.recyclerview.widget.RecyclerView
 import org.json.JSONArray
 import org.json.JSONObject
 
-class Tab(val id: Int, val web: WebView) {
-    var title: String = ""
-    var url: String = ""
-}
-
 class BrowserActivity : AppCompatActivity() {
 
     private lateinit var container: FrameLayout
@@ -122,7 +117,7 @@ class BrowserActivity : AppCompatActivity() {
             }
         }
 
-        val startUrl = incomingUrl(intent)
+        val startUrl = IncomingShareHandler.extractUrl(intent)
         if (savedInstanceState == null) {
             restoreTabs(startUrl)
         } else {
@@ -134,14 +129,8 @@ class BrowserActivity : AppCompatActivity() {
     // ---------------- 标签 ----------------
 
     private fun newTab(url: String, select: Boolean = true): Tab {
-        val w = WebView(this)
-        Web.configure(w, desktop)
-        w.setBackgroundColor(Color.parseColor("#101314"))
-        w.layoutParams = FrameLayout.LayoutParams(
-            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT
-        )
-        w.visibility = View.GONE
-        val tab = Tab(seq++, w)
+        val w = WebViewFactory.create(this, desktop)
+        val tab = tabRepository.create(w)
         hook(tab)
         container.addView(w)
         tabs.add(tab)
@@ -153,7 +142,7 @@ class BrowserActivity : AppCompatActivity() {
 
     private fun select(tab: Tab) {
         tabs.forEach { it.web.visibility = if (it === tab) View.VISIBLE else View.GONE }
-        current = tab
+        tabRepository.select(tab)
         urlEdit.setText(displayUrl(tab.url))
         urlEdit.clearFocus()
         updateNav()
@@ -165,8 +154,8 @@ class BrowserActivity : AppCompatActivity() {
             tab.web.loadUrl(Prefs.HOME)
             return
         }
-        val idx = tabs.indexOf(tab)
-        tabs.remove(tab)
+        val idx = tabRepository.remove(tab)
+        if (idx < 0) return
         container.removeView(tab.web)
         try {
             tab.web.destroy()
@@ -192,9 +181,7 @@ class BrowserActivity : AppCompatActivity() {
 
     private fun saveTabs() {
         try {
-            val arr = JSONArray()
-            tabs.forEach { t -> if (Util.isHttp(t.url)) arr.put(t.url) }
-            Prefs.tabsJson = arr.toString()
+            Prefs.tabsJson = tabRepository.serializeUrls()
         } catch (e: Exception) {
         }
     }
@@ -204,15 +191,7 @@ class BrowserActivity : AppCompatActivity() {
             newTab(extra, true)
             return
         }
-        val urls = mutableListOf<String>()
-        try {
-            val arr = JSONArray(Prefs.tabsJson)
-            for (i in 0 until arr.length()) {
-                val u = arr.optString(i)
-                if (u.isNotBlank()) urls.add(u)
-            }
-        } catch (e: Exception) {
-        }
+        val urls = tabRepository.restoreUrls(Prefs.tabsJson)
         if (urls.isEmpty()) newTab(Prefs.HOME, true)
         else urls.take(8).forEach { newTab(it, it == urls.first()) }
     }
@@ -738,27 +717,7 @@ class BrowserActivity : AppCompatActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
-        incomingUrl(intent)?.let { newTab(it, true) }
-    }
-
-    /** Accept ACTION_VIEW links and URLs shared by other Android apps. */
-    private fun incomingUrl(source: Intent?): String? {
-        if (source == null) return null
-        source.getStringExtra("url")?.trim()?.takeIf { Util.isHttp(it) }?.let { return it }
-
-        if (Intent.ACTION_VIEW == source.action) {
-            source.dataString?.trim()?.takeIf { Util.isHttp(it) }?.let { return it }
-        }
-
-        if (Intent.ACTION_SEND == source.action) {
-            val shared = source.getCharSequenceExtra(Intent.EXTRA_TEXT)?.toString()?.trim().orEmpty()
-            val match = Regex("""https?://\S+""", RegexOption.IGNORE_CASE)
-                .find(shared)
-                ?.value
-                ?.trimEnd('.', ',', ';', ')', ']', '}', '，', '。', '；')
-            if (!match.isNullOrBlank() && Util.isHttp(match)) return match
-        }
-        return null
+        IncomingShareHandler.extractUrl(intent)?.let { newTab(it, true) }
     }
 
     override fun onBackPressed() {
@@ -777,9 +736,12 @@ class BrowserActivity : AppCompatActivity() {
 
     override fun onDestroy() {
         saveTabs()
-        tabs.forEach {
-            it.web.stopLoading()
+        tabs.toList().forEach { tab ->
+            tab.web.stopLoading()
+            container.removeView(tab.web)
+            tab.web.destroy()
         }
+        tabRepository.clear()
         super.onDestroy()
     }
 }
