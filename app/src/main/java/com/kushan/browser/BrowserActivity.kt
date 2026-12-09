@@ -47,9 +47,9 @@ class BrowserActivity : AppCompatActivity() {
     private lateinit var btnDesktop: TextView
     private lateinit var btnMenu: TextView
 
-    private val tabs = mutableListOf<Tab>()
-    private var current: Tab? = null
-    private var seq = 0
+    private val tabRepository = TabRepository()
+    private val tabs: List<Tab> get() = tabRepository.tabs
+    private val current: Tab? get() = tabRepository.current
     private var desktop = true
 
     private var fileCb: ValueCallback<Array<Uri>>? = null
@@ -133,7 +133,7 @@ class BrowserActivity : AppCompatActivity() {
         val tab = tabRepository.create(w)
         hook(tab)
         container.addView(w)
-        tabs.add(tab)
+        // TabRepository owns tab ordering and selection state.
         if (select) select(tab)
         w.loadUrl(url)
         refreshTabs()
@@ -161,7 +161,8 @@ class BrowserActivity : AppCompatActivity() {
             tab.web.destroy()
         } catch (e: Exception) {
         }
-        if (current === tab) select(tabs[(idx - 1).coerceAtLeast(0)])
+        val wasCurrent = current === tab
+        if (wasCurrent) select(tabs[(idx - 1).coerceAtLeast(0)])
         refreshTabs()
     }
 
