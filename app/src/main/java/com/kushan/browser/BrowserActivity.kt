@@ -8,6 +8,7 @@ import android.content.Intent
 import android.graphics.Color
 import android.net.Uri
 import android.os.Bundle
+import android.os.Message
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
@@ -296,6 +297,29 @@ class BrowserActivity : AppCompatActivity() {
         }
 
         w.webChromeClient = object : WebChromeClient() {
+            override fun onCreateWindow(
+                view: WebView?,
+                isDialog: Boolean,
+                isUserGesture: Boolean,
+                resultMsg: Message?
+            ): Boolean {
+                if (!isUserGesture || resultMsg == null) return false
+                val child = newTab("about:blank", select = true)
+                val transport = resultMsg.obj as? WebView.WebViewTransport ?: run {
+                    closeTab(child)
+                    return false
+                }
+                transport.webView = child.web
+                resultMsg.sendToTarget()
+                hideTabs()
+                return true
+            }
+
+            override fun onCloseWindow(window: WebView?) {
+                val child = tabs.firstOrNull { it.web === window } ?: return
+                closeTab(child)
+            }
+
             override fun onProgressChanged(view: WebView?, newProgress: Int) {
                 if (tab === current) {
                     progress.progress = newProgress
