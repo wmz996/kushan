@@ -1,71 +1,82 @@
-# 枯山浏览器：工作区升级方案
+# 枯山浏览器：完整功能范围与分阶段实施
 
-## 产品目标
-在一个 Android 浏览器中同时运行多个 AI 网页会话；用任务总览、标签分组、并排浏览和可移动缩放面板快速切换；接收系统分享的网页链接；提升网站兼容性并提供错误诊断；保留现有书签、历史、下载、阅读、翻译和资源嗅探；为未来接入米仓预留可靠的数据存储与迁移能力。
+## 总目标
 
-## 参考产品
-### Lemur（狐猴）
-官网展示桌面模式、侧边栏、并排浏览，以及可拖动和调整大小的弹出面板。用户提到的收放交互应拆为拖动、边缘/角点缩放、最小化/还原、边缘吸附。先用于轻量工具面板和任务预览；不要一开始叠加大量完整 WebView，避免内存与触摸冲突。
-### Vivaldi
-Android 版提供标签总览、桌面式标签栏、标签组、标签搜索、后台标签和分组管理。借鉴缩略图总览、分组和快速切换。
+枯山是 Android 原生浏览器，核心用途是在一台手机上同时运行多个 AI 网页会话，并提供接近桌面浏览器的多任务操作。以下功能全部属于产品范围；分阶段交付，不把“列入范围”说成“已经完成”。
 
-## 当前代码审计（main）
-- Kotlin + Android WebView。
-- BrowserActivity 同时管理 UI、标签、导航、WebView 回调、菜单、文件选择、下载、翻译/阅读/嗅探调度，是主要耦合点。
-- 书签、设置、阅读、嗅探、下载、翻译、偏好已有独立类，因此不是所有代码都混成一个文件；但浏览器核心控制器过度集中。
-- 每个标签创建独立 WebView，隐藏标签只改变可见性。没有任务缩略图、分组、拖动、并排窗口和后台内存策略。
-- saveTabs 只保存 URL；进程重启后重新加载，不能恢复完整 DOM/JS 运行状态，也不能保证 AI 正在生成的回答继续。
-- onDestroy 目前只 stopLoading，没有统一 removeView/destroy 清理流程。
-- WebChromeClient 未实现 onCreateWindow；target=_blank / window.open 链路可能失败。
-- 默认 UA 伪装 Mac Chrome 124 或 iPhone Safari 17.4，实际是 Android System WebView；默认应优先真实 UA，桌面模式只调整页面布局并提供可选兼容 UA。
-- Manifest 仅声明 http/https ACTION_VIEW，没有 ACTION_SEND；Activity 未完整读取 Intent.data / EXTRA_TEXT。
-- GitHub Actions 已自动构建 debug APK 并更新 latest Release。
+## 功能范围
 
-## 模块边界
-逐步拆分，不一次性大重构：
-- TabRepository：标签模型、顺序、分组、固定、持久化。
-- WebViewFactory：创建与统一配置。
-- BrowserWebViewClient / BrowserChromeClient：导航、错误、窗口、文件选择、权限、下载回调。
-- TabLifecycleManager：后台暂停/恢复、低内存回收、关闭时 stopLoading/removeView/destroy。
-- WorkspaceController：任务选择、切换、分组、并排和浮动面板状态。
-- IncomingShareHandler：ACTION_VIEW / ACTION_SEND / ACTION_SEND_MULTIPLE 输入解析。
-- StorageManager：WebView 数据占用、下载/快照空间、清理与导出。
-- 现有 Bookmarks、Downloader、Translation、Reader、Sniffer 保持独立，通过清晰接口调用。
+### 1. 多任务工作区（最高优先级）
+- 任务/标签总览：缩略图、标题、域名、favicon、加载状态、搜索。
+- 标签组、固定、拖动排序、批量关闭和会话恢复。
+- 后台页面保留策略：优先保留近期活跃页面，内存不足时暂停或回收并恢复可恢复信息。
+- 并排浏览：在手机屏幕上控制同时活跃的 WebView 数量。
+- 浮动网页窗口：拖动、边缘/角点缩放、最小化/还原、边缘吸附；分阶段从轻量面板发展到完整网页窗口。
+- 多个 AI 网站并行使用；不承诺系统杀进程后仍能恢复生成中的回答。
 
-## 多任务原则
-- 标签 WebView 默认共享本应用 WebView profile 的 Cookie/网站数据；独立 WebView 不等于独立账号容器。
-- 任务总览显示标题、域名、favicon/缩略图、加载状态和关闭按钮；支持搜索、分组、固定、拖动排序。
-- 后台页面优先保留 WebView；内存压力时冻结或回收非活跃页面，并保留 URL、标题、滚动位置和可恢复状态。系统杀进程或网站刷新时，生成状态无法保证。
-- 并排视图限制同时活跃的 WebView 数量；浮动面板先做轻量窗口，完整多 WebView 浮窗后续实验。
-- 手机竖屏优先，横屏/平板提供更宽布局。
+### 2. 网站兼容与诊断
+- 真实 Android WebView UA 作为默认基线；桌面模式主要通过 viewport / 页面布局实现，不默认伪装成 Mac 或 iPhone。
+- 完整处理用户手势触发的新窗口、target=_blank、window.open 和 onCloseWindow。
+- 处理文件上传、网站权限、地理位置、摄像头/麦克风请求。
+- 记录主框架网络错误、HTTP 状态、TLS 错误、Safe Browsing 命中和控制台诊断。
+- 对 Gemini、Pixiv、代理服务等问题进行同网络对照；区分 WebView 限制、网站风控、DNS、线路和地区限制。不得用绕过验证码或忽略证书的方式“修复”。
 
-## 网站兼容与诊断
-- 补齐 onCreateWindow / onCloseWindow，仅接受用户手势触发的新窗口并映射为新标签。
-- 增加 onReceivedError、onReceivedHttpError、onReceivedSslError、onSafeBrowsingHit、onConsoleMessage。
-- SSL 错误默认取消，不忽略证书错误；不关闭 Safe Browsing，不注入规避验证码脚本。
-- 区分主框架和子资源错误，显示失败 URL、错误码、HTTP 状态及可复制诊断。
-- 网站权限逐项向用户询问，并遵守 Android 运行时权限。
-- 用同网络下 Brave/狐猴/枯山对照 Gemini、Pixiv、普通新闻站、登录站、弹窗站、文件上传站和代理服务站，分辨 WebView、DNS、网络线路和地区限制。
+### 3. 资源发现与下载
+- 当前 DOM 图片、视频、音频、CSS 背景和文件直链发现。
+- 动态 DOM 变化观察、可访问的网络资源发现、请求来源和媒体类型识别。
+- HLS/M3U8 清单识别与可下载分段处理；支持任务队列、进度、取消、重试、批量下载。
+- 下载重定向逐跳安全校验；按目标 URL 取 Cookie，避免跨域泄露。
+- 研究常见网站媒体播放与下载兼容性；不绕过 DRM、付费墙或访问控制，不承诺所有 B 站视频均可下载。
 
-## 本地存储与米仓
-- Prefs 使用应用私有 SharedPreferences；下载可使用 SAF 授权目录。WebView Cookie、缓存、LocalStorage、IndexedDB 等位于本应用自己的 WebView 数据目录，不与 Chrome/狐猴共享。
-- Android 应用沙盒不能被浏览器任意扩大到整个手机，也不能让 WebView 突破 Chromium/系统配额。可做的是：大文件/快照/米仓数据放应用专属外部目录或 SAF 授权目录；显示已用空间；支持导出、备份、清理和迁移。
-- 米仓未来应作为独立 Web 应用/模块接入；大量资料不应塞进 SharedPreferences 或 WebView Cache。
-- 在实现并测试前，不承诺浏览器能给米仓任意扩大的可用空间。
+### 4. 本地文件和存储
+- 显示应用数据、WebView 数据、下载文件、用户保存资料的空间占用。
+- 支持用户授权 SAF 目录、默认下载目录、文件分类、导出、备份、迁移和清理。
+- WebView Cookie / LocalStorage / IndexedDB 与下载文件、米仓文件分别管理。
+- 米仓未来使用独立目录和 SQLite/Room 索引，不把大量文件写进 SharedPreferences 或 WebView 缓存。
+- 清理前区分缓存、网站数据、登录态和用户文件，明确告知影响。
 
-## 验收矩阵
-1. 5–8 个 AI 网站登录后轮流切换，观察是否重载、Cookie 是否保留、生成是否中断。
-2. 连续打开 20 个标签，切换、关闭、重排、恢复，监测内存、ANR 和崩溃。
-3. 任务卡片拖动、分组、搜索、固定；并排布局在小屏可操作。
-4. 从 Chrome、狐猴、Vivaldi、微信等分享 URL 到枯山；枯山可把链接分享出去。
-5. 测试 target=_blank、window.open、上传、下载和网站权限。
-6. Gemini、Pixiv 等失败时显示诊断，与同网络 Brave 对照。
-7. 普通升级/清理缓存不应意外清除 Cookie、IndexedDB；清除数据前明确告知。
-8. 每个 PR 运行 Android debug 构建；合并 main 后自动发布 APK。
+### 5. PWA 与网站应用化
+- 识别 Web App Manifest、名称、图标、启动 URL、显示模式。
+- 识别 Service Worker 和安装能力；提供明确的安装/添加到桌面入口。
+- 处理已安装网站的启动、更新和卸载入口；遵循 Android/WebView 实际支持范围，不假称与 Chrome 完全等价。
+
+### 6. 分享和系统集成
+- 接收 ACTION_VIEW、ACTION_SEND、ACTION_SEND_MULTIPLE 的网址。
+- 从枯山分享当前网址、标题和必要的页面信息到其他应用。
+- 支持 Android 文件选择器上传和系统下载目录/SAF 保存。
+
+### 7. 安全和隐私
+- Android Keystore 保护服务 API Key；网站密码交给 KeePass / Android Autofill。
+- 站点权限逐站点管理；Cookie、第三方 Cookie、位置、相机、麦克风有明确策略。
+- TLS 错误默认阻断；保留 Safe Browsing；外部 Scheme 经过校验后交给系统。
+- 网站数据按站点清理；普通缓存清理不得误删登录态或用户下载文件。
+
+## 架构约束（不可降低）
+
+- BrowserActivity 只做界面和生命周期协调，不得继续成为业务代码集中点。
+- 每个模块单一职责，模块间通过接口和数据模型通信。
+- 标签元数据与 WebView 实例分开；WebView 创建、挂载、暂停、回收和销毁由独立生命周期模块负责。
+- Repository 不得依赖 Activity 或 View；底层模块不得反向依赖 UI。
+- 下载、资源发现、存储、隐私、凭据、PWA、工作区分别独立。
+- SharedPreferences 只保存小型设置；大文件和索引进入独立存储层。
+- 每个阶段必须构建；核心逻辑要有自动化测试，设备相关功能有明确手动验收步骤。
+- 每个 PR 只完成一组可审核的模块变更；不一次性推倒重写。
 
 ## 交付阶段
-第一阶段：建立独立工作分支并补齐系统分享链接接收。
-第二阶段：模块边界、生命周期管理和网站错误诊断。
-第三阶段：任务总览、标签分组、搜索、固定和拖动排序。
-第四阶段：可移动/缩放面板、并排模式和桌面式工作区。
-第五阶段：存储统计、备份迁移与米仓接入预留。
+
+1. **安全与基础接入**：凭据加密、会话备份隔离、下载重定向安全、外部分享接收、新窗口基础处理。
+2. **架构拆分**：TabRepository、WebViewFactory、IncomingShareHandler；随后拆出 WebViewHost、TabLifecycleManager、BrowserWebViewClient / BrowserChromeClient、NavigationController，消除 BrowserActivity 的业务耦合。
+3. **多任务工作区**：任务总览、搜索、分组、固定、拖动排序、后台内存策略。
+4. **窗口化操作**：并排浏览、浮动网页窗口、拖动缩放、最小化/还原、边缘吸附。
+5. **兼容和隐私**：真实 UA 基线、网站权限、TLS/Safe Browsing 诊断、Gemini/Pixiv 等对照测试。
+6. **下载和资源发现**：动态资源发现、M3U8/HLS、下载队列、批量任务、下载安全。
+7. **文件存储与米仓准备**：空间统计、SAF 目录、导入导出、备份迁移、独立索引。
+8. **PWA 与站点应用**：Manifest、Service Worker 能力识别、安装/桌面入口。
+9. **设备验收和发布**：多 AI 长时间切换、20 标签压力、上传/下载、分享、权限、站点兼容和低内存恢复。
+
+## 当前实际进度
+
+- PR #1：分享链接接收、新窗口处理、错误提示和构建流程。
+- PR #2：凭据加密、会话备份隔离、下载重定向保护。
+- 本分支：开始把标签状态、WebView 创建和分享解析从 BrowserActivity 抽出。
+- 任务总览、浮动窗口、并排、动态资源发现、HLS、存储统计、PWA 等仍是待实现功能。
