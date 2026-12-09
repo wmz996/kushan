@@ -120,7 +120,7 @@ class BrowserActivity : AppCompatActivity() {
             }
         }
 
-        val startUrl = intent?.getStringExtra("url")
+        val startUrl = incomingUrl(intent)
         if (savedInstanceState == null) {
             restoreTabs(startUrl)
         } else {
@@ -682,7 +682,28 @@ class BrowserActivity : AppCompatActivity() {
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
-        intent.getStringExtra("url")?.let { newTab(it, true) }
+        setIntent(intent)
+        incomingUrl(intent)?.let { newTab(it, true) }
+    }
+
+    /** Accept ACTION_VIEW links and URLs shared by other Android apps. */
+    private fun incomingUrl(source: Intent?): String? {
+        if (source == null) return null
+        source.getStringExtra("url")?.trim()?.takeIf { Util.isHttp(it) }?.let { return it }
+
+        if (Intent.ACTION_VIEW == source.action) {
+            source.dataString?.trim()?.takeIf { Util.isHttp(it) }?.let { return it }
+        }
+
+        if (Intent.ACTION_SEND == source.action) {
+            val shared = source.getCharSequenceExtra(Intent.EXTRA_TEXT)?.toString()?.trim().orEmpty()
+            val match = Regex("""https?://\\S+""", RegexOption.IGNORE_CASE)
+                .find(shared)
+                ?.value
+                ?.trimEnd('.', ',', ';', ')', ']', '}', '，', '。', '；')
+            if (!match.isNullOrBlank() && Util.isHttp(match)) return match
+        }
+        return null
     }
 
     override fun onBackPressed() {
