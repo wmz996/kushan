@@ -4,7 +4,7 @@ import android.content.Intent
 
 /** Converts Android share/view intents into a validated HTTP(S) navigation target. */
 object IncomingShareHandler {
-    private val urlPattern = Regex("""https?://\\S+""", RegexOption.IGNORE_CASE)
+    private val urlPattern = Regex("""https?://\S+""", RegexOption.IGNORE_CASE)
 
     fun extractUrl(source: Intent?): String? {
         if (source == null) return null
