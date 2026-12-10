@@ -226,7 +226,7 @@ class BrowserActivity : AppCompatActivity() {
             adapter = { tabAdapter },
             filteredTabs = ::filteredTabsForOverview,
             currentQuery = { tabSearch.text?.toString().orEmpty() },
-            getLiveWebView = { tab -> runCatching { tab.web }.getOrNull() },
+            getLiveWebView = { tab -> tabSessions.peekWebView(tab.id) },
             canCapture = {
                 !isFinishing && !isDestroyed &&
                     tabPanel.visibility == View.VISIBLE && hasWindowFocus()
