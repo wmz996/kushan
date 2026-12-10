@@ -90,7 +90,7 @@ Credentials → Android Keystore
 - `BrowserDownloadHandler`：把 WebView 下载事件转换成下载请求，不负责下载 UI 或文件保存。
 - `FileChooserCoordinator`：持有待处理的网页文件选择回调，生成系统选择器 Intent 并把返回 URI 交回 WebView；Activity 只负责启动 Android Activity Result Launcher。
 
-当前 package 已开始按职责落位：`Tab`、`TabRepository`、`TabSessionController` 位于 `com.kushan.browser.tabs`；`WebViewFactory`、`WebViewHost` 位于 `com.kushan.browser.web`。页面回调适配、导航、下载、文件选择等类仍有一部分暂留根 package，后续逐个迁移。`BrowserActivity` 仍负责组装 UI 回调、启动系统选择器和下载确认 UI。下一步要抽离下载用例、窗口/工作区状态和 WebView 内存生命周期；不能把当前拆分描述成已经完成全部模块化。
+当前 package 已按职责开始落位：`tabs` 包含 `Tab`、`TabRepository`、`TabSessionController`；`web` 包含 `WebViewFactory`、`WebViewHost`、`BrowserWebViewClient`、`BrowserWebChromeClient`、`BrowserPageCoordinator`；`navigation` 包含 `NavigationController`、`IncomingShareHandler`；`downloads` 包含 `BrowserDownloadHandler`；`files` 包含 `FileChooserCoordinator`。`BrowserActivity` 仍负责组装 UI 回调、启动系统选择器和下载确认 UI。下一步要抽离下载用例、窗口/工作区状态和 WebView 内存生命周期；不能把当前拆分描述成已经完成全部模块化。
 
 ## 数据与存储边界
 
