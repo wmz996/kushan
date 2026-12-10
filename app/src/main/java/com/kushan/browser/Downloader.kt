@@ -1,12 +1,8 @@
 package com.kushan.browser
 
-import android.content.ContentValues
 import android.content.Context
 import android.net.Uri
-import android.os.Build
-import android.os.Environment
 import android.provider.DocumentsContract
-import android.provider.MediaStore
 import android.webkit.CookieManager
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -143,32 +139,17 @@ object Downloader {
                 }
             }
         }
+        // 没有选过目录时，落到应用自己的外部私有目录：
+        // 其他应用（以及文件管理器）看不到，卸载应用时随之清除。
         return try {
-            if (Build.VERSION.SDK_INT >= 29) {
-                val name = rawName
-                val cv = ContentValues().apply {
-                    put(MediaStore.MediaColumns.DISPLAY_NAME, name)
-                    put(MediaStore.MediaColumns.MIME_TYPE, mime)
-                    put(MediaStore.MediaColumns.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS + "/Kushan")
-                }
-                val uri = ctx.contentResolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, cv)
-                    ?: return null
-                val out = ctx.contentResolver.openOutputStream(uri) ?: return null
-                out.use { writer(it) }
-                Saved(name, "下载/Kushan")
-            } else {
-                val dir = File(
-                    Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS),
-                    "Kushan"
-                )
-                dir.mkdirs()
-                val f = File(dir, rawName)
-                FileOutputStream(f).use { writer(it) }
-                Saved(rawName, f.parentFile?.absolutePath ?: "下载")
-            }
+            val dir = File(ctx.getExternalFilesDir(null), "downloads")
+            dir.mkdirs()
+            val f = File(dir, rawName)
+            FileOutputStream(f).use { writer(it) }
+            Saved(rawName, dir.absolutePath)
         } catch (e: Exception) {
             try {
-                val dir = File(ctx.getExternalFilesDir(null), "saved")
+                val dir = File(ctx.filesDir, "downloads")
                 dir.mkdirs()
                 val f = File(dir, rawName)
                 FileOutputStream(f).use { writer(it) }

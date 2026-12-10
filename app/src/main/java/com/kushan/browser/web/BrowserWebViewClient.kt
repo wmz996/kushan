@@ -26,6 +26,12 @@ class BrowserWebViewClient(
     private val tab: Tab,
     private val callbacks: BrowserPageCallbacks
 ) : WebViewClient() {
+    /** 内置页面走本地资产加载器，绝不落到网络 */
+    override fun shouldInterceptRequest(
+        view: WebView?,
+        request: WebResourceRequest?
+    ): WebResourceResponse? = LocalAssets.intercept(request?.url)
+
     override fun onPageStarted(view: WebView?, url: String?, favicon: Bitmap?) {
         callbacks.onPageStarted(tab, url)
     }

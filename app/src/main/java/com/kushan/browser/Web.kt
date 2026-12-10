@@ -32,7 +32,31 @@ object Web {
         s.loadWithOverviewMode = false
         s.textZoom = Prefs.textZoom
         s.mediaPlaybackRequiresUserGesture = false
-        s.mixedContentMode = WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE
+        // 安全基线：不持久化表单内容（登录框里的账号密码不会被我们自己写盘），
+        // 不允许网页读本地文件，不允许 HTTPS 页面偷偷加载 HTTP 资源。
+        s.saveFormData = false
+        s.mixedContentMode = if (Prefs.allowMixed) {
+            WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE
+        } else {
+            WebSettings.MIXED_CONTENT_NEVER_ALLOW
+        }
+        s.allowFileAccess = false
+        s.allowContentAccess = false
+        s.setGeolocationEnabled(false)
+        try {
+            s.setAllowFileAccessFromFileURLs(false)
+            s.setAllowUniversalAccessFromFileURLs(false)
+        } catch (e: Throwable) {
+        }
+        try {
+            @Suppress("DEPRECATION")
+            s.savePassword = false
+        } catch (e: Throwable) {
+        }
+        try {
+            if (android.os.Build.VERSION.SDK_INT >= 26) s.safeBrowsingEnabled = true
+        } catch (e: Throwable) {
+        }
         s.cacheMode = WebSettings.LOAD_DEFAULT
         s.blockNetworkImage = false
         s.javaScriptCanOpenWindowsAutomatically = false

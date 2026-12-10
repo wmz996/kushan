@@ -64,7 +64,8 @@ object Bookmarks {
     }
 
     fun pushHistory(ctx: Context, title: String, url: String) {
-        if (!Util.isHttp(url) || url.contains("android_asset")) return
+        if (!Util.isHttp(url)) return
+        if (com.kushan.browser.web.LocalAssets.isLocal(url)) return
         val l = history(ctx)
         l.removeAll { it.url == url }
         l.add(0, Bm(title.ifBlank { url }, url, System.currentTimeMillis()))

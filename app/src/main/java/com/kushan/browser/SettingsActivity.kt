@@ -117,6 +117,13 @@ class SettingsActivity : AppCompatActivity() {
                     build()
                 }.show()
         }
+        row(
+            "允许 HTTPS 页面加载 HTTP 资源",
+            if (Prefs.allowMixed) "已放宽 · 有中间人风险" else "默认禁止（更安全）"
+        ) {
+            Prefs.allowMixed = !Prefs.allowMixed
+            build()
+        }
         row("夜间模式", if (Prefs.night) "已开启（页面反色）" else "关闭") {
             Prefs.night = !Prefs.night
             build()

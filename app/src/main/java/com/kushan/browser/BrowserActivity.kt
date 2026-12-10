@@ -831,7 +831,7 @@ class BrowserActivity : AppCompatActivity() {
     }
 
     private fun afterLoad(view: WebView, url: String) {
-        if (url.startsWith(Prefs.HOME) || url.startsWith("file:///android_asset/home")) {
+        if (url.startsWith(Prefs.HOME)) {
             val bg = Prefs.bgUri
             val js = StringBuilder()
             js.append("window.__ksn_setQuick && window.__ksn_setQuick(")
@@ -866,10 +866,9 @@ class BrowserActivity : AppCompatActivity() {
     // ---------------- 导航 ----------------
 
     private fun isAsset(u: String): Boolean =
-        u.startsWith(Prefs.HOME) || u.startsWith("file:///android_asset")
+        u.startsWith(Prefs.HOME) || com.kushan.browser.web.LocalAssets.isLocal(u)
 
-    private fun displayUrl(u: String): String =
-        if (u.startsWith(Prefs.HOME) || u.startsWith("file:///android_asset")) "" else u
+    private fun displayUrl(u: String): String = if (isAsset(u)) "" else u
 
     private fun navigate(input: String) {
         val target = addressInputResolver.resolve(input) ?: return
@@ -886,7 +885,7 @@ class BrowserActivity : AppCompatActivity() {
         val t = current ?: return
         if (t.web.canGoBack()) t.web.goBack()
         else if (tabs.size > 1) closeTab(t)
-        else if (!t.url.startsWith("file:")) t.web.loadUrl(Prefs.HOME)
+        else if (!isAsset(t.url)) t.web.loadUrl(Prefs.HOME)
     }
 
     private fun toggleDesktop() {

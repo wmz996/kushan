@@ -13,9 +13,12 @@ class NavigationController(
 ) {
     fun shouldOverride(url: String?): Boolean {
         val target = url ?: return false
-        if (Util.isHttp(target) || target.startsWith("file:///android_asset/", ignoreCase = true)) {
+        if (Util.isHttp(target) && !com.kushan.browser.web.LocalAssets.isLocal(target)) {
             return false
         }
+
+        // 内置页面只允许以本地资产源访问，别的 file:// 一律拒绝。
+        if (com.kushan.browser.web.LocalAssets.isLocal(target)) return false
 
         // Never let a website navigate WebView to arbitrary device file:// paths.
         if (target.startsWith("file:", ignoreCase = true)) return true

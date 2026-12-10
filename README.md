@@ -63,6 +63,24 @@ gradle :app:assembleDebug
 推代码到 `main` 会自动构建并更新 `latest` 这个 release，也可以直接下固定地址：
 `https://github.com/wmz996/kushan/releases/latest/download/kushan.apk`
 
+
+## 安全模型（说人话版）
+
+你要的那种「登录着 AI 账号，别被随便打开个网页把东西薅走」，在这个壳里靠这几条兜住：
+
+- **不存网站密码**。`saveFormData` 和旧版 `savePassword` 全部关掉，登录框里填的东西不会被我们自己写盘。密码要么你每次手输，要么交给系统的自动填充/密码管理器（KeePass、Google 密码管理器都行）。枯山不做自己的密码库，这样少一个被拖库的靶子。
+- **不给网页任何 JS 桥**。全程没有 `addJavascriptInterface`，网页只能待在 WebView 自己的沙箱里，摸不到应用的文件、SharedPreferences，也摸不到密钥。
+- **首页不再是 `file://`**。内置页面通过 `https://appassets.androidplatform.net` 由 `WebViewAssetLoader` 供给，于是 `allowFileAccess` / `allowContentAccess` / `file` 与 `content` 的跨源访问全部可以关死。以前用 `file://` 的时候，这条路是留着缝的。
+- **混合内容默认禁止**。HTTPS 页面里的 HTTP 资源会被拦掉（老站点可能缺图，设置里可以手动放开，但会明确标记风险）。
+- **TLS 错误一律阻断**，不提供"继续访问"按钮；Safe Browsing 保持开启。
+- **下载重定向逐跳校验**：每一跳都重新解析，禁止 HTTPS 降级到 HTTP，并且按目标域名重新取 Cookie，绝不把源站 Cookie 带到别的域。
+- **服务密钥进 Keystore**：翻译用的 API Key 用 Android Keystore 的 AES-GCM 加密后再落盘，明文键会被迁移并删除。
+- **下载默认私有**：没选目录时文件落在应用私有目录（`Android/data/.../files/downloads`），别的应用和文件管理器看不到，卸载即清。要放到公共位置就显式选一个 SAF 目录。
+
+边界也得说清楚：WebView 的所有站点共用一个进程和一个存储分区，这不是 Chrome 那种按站点隔离的沙箱。所以**别拿它登主账号**这条建议不变——不是因为实现偷懒，是这套运行时的账。
+
+内存方面：`largeHeap` 已开；后台标签按「保留近期活跃、内存紧张时先释放较早的后台页面」的策略回收，释放前会保留 URL 和标题以便恢复，正在生成的回答会丢——这点不做虚假承诺。
+
 ## 已知的坑
 
 - **桌面版在重排的站点上会被打回去**。有些站点的 JS 会自己重设 viewport，脚本里做了三次延迟补丁（`DOMContentLoaded` / `load` / 1.6s），但拦不住所有情况。真遇到，点一下地址栏刷新通常就好。

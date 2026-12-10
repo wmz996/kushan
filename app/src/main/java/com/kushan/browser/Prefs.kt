@@ -5,7 +5,9 @@ import android.content.SharedPreferences
 
 object Prefs {
 
-    const val HOME = "file:///android_asset/home.html"
+    /** 内置页面放在 https 源上，而不是 file://，这样 WebView 可以彻底关掉文件访问 */
+    const val HOME = "https://appassets.androidplatform.net/assets/home.html"
+    const val LEGACY_HOME = "file:///android_asset/home.html"
 
     private lateinit var sp: SharedPreferences
     private lateinit var secretSp: SharedPreferences
@@ -14,6 +16,19 @@ object Prefs {
         if (!::sp.isInitialized) {
             sp = c.applicationContext.getSharedPreferences("kushan", Context.MODE_PRIVATE)
             secretSp = c.applicationContext.getSharedPreferences("kushan_secrets", Context.MODE_PRIVATE)
+            migrateLegacyHome()
+        }
+    }
+
+    /** 老版本把首页存成 file://，换成 https 的本地资产源 */
+    private fun migrateLegacyHome() {
+        val last = sp.getString("last_url", "") ?: ""
+        if (last.startsWith("file:///android_asset")) {
+            sp.edit().putString("last_url", HOME).apply()
+        }
+        val tabs = sp.getString("tabs", "") ?: ""
+        if (tabs.contains("file:///android_asset")) {
+            sp.edit().putString("tabs", tabs.replace(LEGACY_HOME, HOME)).apply()
         }
     }
 
@@ -98,6 +113,13 @@ object Prefs {
     var quick: String
         get() = sp.getString("quick", "") ?: ""
         set(v) = edit { putString("quick", v) }
+
+    /**
+     * 默认禁止 HTTPS 页面里的 HTTP 资源。个别老站点会因此缺图，可在设置里手动放开。
+     */
+    var allowMixed: Boolean
+        get() = sp.getBoolean("allow_mixed", false)
+        set(v) = edit { putBoolean("allow_mixed", v) }
 
     var searchEngine: String
         get() = sp.getString("engine", "bing") ?: "bing"

@@ -132,7 +132,7 @@ class TabOverviewAdapter(
         val tab = item.tab
         val host = hostLabel(item.url)
 
-        val isHomePage = item.url.startsWith("file:///android_asset/")
+        val isHomePage = com.kushan.browser.web.LocalAssets.isLocal(item.url)
         holder.title.text = item.title.ifBlank {
             host.ifBlank { if (isHomePage) "枯山首页" else "新标签页" }
         }
