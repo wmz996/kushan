@@ -2,6 +2,7 @@ package com.kushan.browser
 
 import com.kushan.browser.tabs.Tab
 import com.kushan.browser.tabs.TabSessionController
+import com.kushan.browser.workspace.WorkspaceController
 import com.kushan.browser.downloads.BrowserDownloadHandler
 import com.kushan.browser.files.FileChooserCoordinator
 import com.kushan.browser.navigation.IncomingShareHandler
@@ -60,6 +61,8 @@ class BrowserActivity : AppCompatActivity() {
     private lateinit var btnMenu: TextView
 
     private lateinit var tabSessions: TabSessionController
+    private val workspaceController = WorkspaceController()
+    private var isRestoringSession = false
     private val tabs: List<Tab> get() = tabSessions.tabs
     private val current: Tab? get() = tabSessions.current
     private val Tab.web: WebView get() = tabSessions.webView(id)
@@ -118,10 +121,21 @@ class BrowserActivity : AppCompatActivity() {
         }
 
         val startUrl = IncomingShareHandler.extractUrl(intent)
-        if (savedInstanceState == null) {
-            restoreTabs(startUrl)
+        isRestoringSession = true
+        val restoredSession = try {
+            if (savedInstanceState == null) {
+                restoreTabs(startUrl)
+            } else {
+                if (tabs.isEmpty()) newTab(startUrl ?: Prefs.lastUrl.ifBlank { Prefs.HOME }, true)
+                false
+            }
+        } finally {
+            isRestoringSession = false
+        }
+        if (restoredSession) {
+            workspaceController.restore(Prefs.workspaceJson, tabs.map { it.id }.toSet())
         } else {
-            if (tabs.isEmpty()) newTab(startUrl ?: Prefs.lastUrl.ifBlank { Prefs.HOME }, true)
+            workspaceController.clear()
         }
         refreshTabs()
     }
@@ -145,6 +159,7 @@ class BrowserActivity : AppCompatActivity() {
     private fun closeTab(tab: Tab) {
         val wasCurrent = current === tab
         val selected = tabSessions.close(tab, Prefs.HOME)
+        if (tabs.none { it.id == tab.id }) workspaceController.removeTab(tab.id)
         if (wasCurrent && selected != null) select(selected)
         refreshTabs()
     }
@@ -164,20 +179,27 @@ class BrowserActivity : AppCompatActivity() {
     }
 
     private fun saveTabs() {
+        if (isRestoringSession) return
         try {
-            Prefs.tabsJson = tabSessions.serializeUrls()
+            Prefs.tabsJson = tabSessions.serializeSession()
+            Prefs.workspaceJson = workspaceController.serialize()
         } catch (e: Exception) {
+            // A transient serialization failure must not interrupt browser interaction.
         }
     }
 
-    private fun restoreTabs(extra: String?) {
+    private fun restoreTabs(extra: String?): Boolean {
         if (extra != null) {
             newTab(extra, true)
-            return
+            return false
         }
-        val urls = tabSessions.restoreUrls(Prefs.tabsJson)
-        if (urls.isEmpty()) newTab(Prefs.HOME, true)
-        else urls.take(8).forEach { newTab(it, it == urls.first()) }
+        val restored = try {
+            tabSessions.restoreSession(Prefs.tabsJson)
+        } catch (e: Exception) {
+            false
+        }
+        if (!restored) newTab(Prefs.HOME, true)
+        return restored
     }
 
     private fun showTabs() {
