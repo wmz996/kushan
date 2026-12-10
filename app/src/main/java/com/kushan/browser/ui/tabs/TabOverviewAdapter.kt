@@ -7,6 +7,7 @@ import android.view.View
 import android.view.ViewGroup
 import android.widget.ImageView
 import android.widget.TextView
+import androidx.recyclerview.widget.DiffUtil
 import androidx.recyclerview.widget.RecyclerView
 import com.kushan.browser.R
 import com.kushan.browser.tabs.Tab
@@ -16,7 +17,9 @@ data class TabOverviewItem(
     val groupName: String?,
     val isCurrent: Boolean,
     val isFloating: Boolean,
-    val thumbnail: Bitmap?
+    val thumbnail: Bitmap?,
+    val title: String = tab.title,
+    val url: String = tab.url
 )
 
 /** Renders tab cards and forwards actions; it does not own browser or workspace state. */
@@ -36,8 +39,27 @@ class TabOverviewAdapter(
     }
 
     fun submitItems(newItems: List<TabOverviewItem>) {
-        items = newItems.toList()
-        notifyDataSetChanged()
+        val updated = newItems.toList()
+        val diff = DiffUtil.calculateDiff(object : DiffUtil.Callback() {
+            override fun getOldListSize(): Int = items.size
+            override fun getNewListSize(): Int = updated.size
+
+            override fun areItemsTheSame(oldPosition: Int, newPosition: Int): Boolean =
+                items[oldPosition].tab.id == updated[newPosition].tab.id
+
+            override fun areContentsTheSame(oldPosition: Int, newPosition: Int): Boolean {
+                val old = items[oldPosition]
+                val new = updated[newPosition]
+                return old.title == new.title &&
+                    old.url == new.url &&
+                    old.groupName == new.groupName &&
+                    old.isCurrent == new.isCurrent &&
+                    old.isFloating == new.isFloating &&
+                    old.thumbnail === new.thumbnail
+            }
+        })
+        items = updated
+        diff.dispatchUpdatesTo(this)
     }
 
     override fun getItemId(position: Int): Long = items[position].tab.id.toLong()
@@ -57,13 +79,13 @@ class TabOverviewAdapter(
     override fun onBindViewHolder(holder: ViewHolder, position: Int) {
         val item = items[position]
         val tab = item.tab
-        val host = hostLabel(tab.url)
+        val host = hostLabel(item.url)
 
-        val isHomePage = tab.url.startsWith("file:///android_asset/")
-        holder.title.text = tab.title.ifBlank {
+        val isHomePage = item.url.startsWith("file:///android_asset/")
+        holder.title.text = item.title.ifBlank {
             host.ifBlank { if (isHomePage) "枯山首页" else "新标签页" }
         }
-        holder.url.text = displayUrl(tab.url).ifBlank {
+        holder.url.text = displayUrl(item.url).ifBlank {
             if (isHomePage) "枯山首页" else "空白标签页"
         }
         holder.group.text = item.groupName?.let { "▾ $it" } ?: "＋ 添加分组"
