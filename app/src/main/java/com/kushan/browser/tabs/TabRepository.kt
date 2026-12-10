@@ -8,7 +8,7 @@ data class Tab(
     val id: Int,
     var title: String = "",
     var url: String = "",
-    /** True when the live WebView was deliberately released to free memory. */
+    /** True when no live WebView is retained; may be an explicit release or deferred restore. */
     var isDiscarded: Boolean = false,
     /** Pinned tabs are kept before unpinned tabs in the user's tab order. */
     var isPinned: Boolean = false
@@ -29,6 +29,10 @@ data class TabSessionSnapshot(
 
 /** Owns tab metadata, ordering, selection and URL/title session persistence. */
 class TabRepository {
+    companion object {
+        const val DEFAULT_RESTORE_LIMIT = 32
+    }
+
     private val mutableTabs = mutableListOf<Tab>()
     private var nextId = 0
 
@@ -120,7 +124,7 @@ class TabRepository {
     }
 
     /** Reads version 2–4 sessions and migrates the legacy JSON array of URLs. */
-    fun parseSession(serialized: String, limit: Int = 8): TabSessionSnapshot {
+    fun parseSession(serialized: String, limit: Int = DEFAULT_RESTORE_LIMIT): TabSessionSnapshot {
         if (limit <= 0 || serialized.isBlank()) return TabSessionSnapshot(emptyList(), null)
         return try {
             if (serialized.trimStart().startsWith("[")) {
@@ -163,7 +167,7 @@ class TabRepository {
     }
 
     /** Legacy helper retained for old session arrays and focused tests. */
-    fun restoreUrls(serialized: String, limit: Int = 8): List<String> {
+    fun restoreUrls(serialized: String, limit: Int = DEFAULT_RESTORE_LIMIT): List<String> {
         if (limit <= 0) return emptyList()
         val result = mutableListOf<String>()
         try {

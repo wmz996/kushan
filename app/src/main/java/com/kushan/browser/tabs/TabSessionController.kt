@@ -106,23 +106,26 @@ class TabSessionController(
         }
     }
 
-    fun restoreSession(serialized: String, limit: Int = 8): Boolean {
+    fun restoreSession(serialized: String, limit: Int = TabRepository.DEFAULT_RESTORE_LIMIT): Boolean {
         check(tabs.isEmpty()) { "A session can only be restored into an empty controller" }
         val snapshot = repository.parseSession(serialized, limit)
         if (snapshot.tabs.isEmpty()) return false
 
         try {
+            val activeTabId = snapshot.currentTabId ?: snapshot.tabs.first().id
             snapshot.tabs.forEach { entry ->
                 createTab(
                     url = entry.url,
                     select = false,
                     restoredId = entry.id,
                     title = entry.title,
-                    discarded = entry.isDiscarded,
+                    // The process no longer owns any previous WebView instances. Restore
+                    // metadata for all tabs, but defer background WebView creation until use.
+                    discarded = entry.isDiscarded || entry.id != activeTabId,
                     pinned = entry.isPinned
                 )
             }
-            val selected = tabs.firstOrNull { it.id == snapshot.currentTabId } ?: tabs.first()
+            val selected = tabs.firstOrNull { it.id == activeTabId } ?: tabs.first()
             // The current tab must be live, even if a malformed/older session marked it discarded.
             select(selected)
             return true
