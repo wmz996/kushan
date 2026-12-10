@@ -106,6 +106,33 @@ class TabRepositoryTest {
     }
 
     @Test
+    fun sessionRestoreKeepsUpToThirtyTwoTabMetadataEntriesByDefault() {
+        val entries = (0 until 40).joinToString(",") { index ->
+            """{"id":$index,"title":"Tab $index","url":"https://example.com/$index"}"""
+        }
+        val session = """{"version":4,"currentTabId":39,"tabs":[$entries]}"""
+
+        val restored = TabRepository().parseSession(session)
+
+        assertEquals(TabRepository.DEFAULT_RESTORE_LIMIT, restored.tabs.size)
+        assertEquals(39, restored.tabs.last().id)
+        assertEquals(39, restored.currentTabId)
+    }
+
+    @Test
+    fun sessionRestoreHonorsAnExplicitSmallerLimit() {
+        val entries = (0 until 5).joinToString(",") { index ->
+            """{"id":$index,"title":"Tab $index","url":"https://example.com/$index"}"""
+        }
+        val session = """{"version":4,"currentTabId":4,"tabs":[$entries]}"""
+
+        val restored = TabRepository().parseSession(session, limit = 2)
+
+        assertEquals(listOf(0, 4), restored.tabs.map { it.id })
+        assertEquals(4, restored.currentTabId)
+    }
+
+    @Test
     fun legacyUrlArrayMigratesToVersionTwoEntries() {
         val snapshot = TabRepository().parseSession(
             """["https://one.example","javascript:alert(1)","https://two.example"]"""
