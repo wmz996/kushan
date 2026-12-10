@@ -86,7 +86,7 @@ Credentials → Android Keystore
 - `BrowserWebViewClient`：集中实现 WebViewClient 平台回调，并把事件交给回调接口。
 - `BrowserWebChromeClient`：集中实现 WebChromeClient 平台回调，文件选择、新窗口等操作通过接口交给上层。
 - `BrowserPageCoordinator`：管理页面开始/完成、标题/URL、加载进度、错误提示、夜间/桌面样式和历史记录事件；界面更新通过 `BrowserPageUi` 接口回调。
-- `NavigationController`：集中处理 HTTP(S)/file 内部导航与外部 Scheme 分流。
+- `NavigationController`：集中处理 HTTP(S) 和应用内置 asset 导航；拒绝任意设备 `file://` 路径，其他外部 Scheme 经 Android Intent 分流。
 - `BrowserDownloadHandler`：把 WebView 下载事件转换成下载请求，不负责下载 UI 或文件保存。
 - `FileChooserCoordinator`：持有待处理的网页文件选择回调，生成系统选择器 Intent 并把返回 URI 交回 WebView；Activity 只负责启动 Android Activity Result Launcher。
 
