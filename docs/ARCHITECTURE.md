@@ -78,7 +78,7 @@ Credentials → Android Keystore
 ## 当前已实现的拆分
 
 本阶段已从 `BrowserActivity` 抽出：
-- `TabRepository`：只管理标签元数据、顺序、选中、删除和 URL 会话序列化/恢复，不持有 WebView。
+- `TabRepository`：只管理标签元数据、顺序、选中、删除和版本化会话序列化/恢复，不持有 WebView；会话保存稳定标签 ID、标题、网址和当前标签 ID，并兼容旧版网址数组。
 - `WebViewFactory`：统一创建 WebView 并应用基础配置。
 - `WebViewHost`：按 tab ID 管理 WebView 实例，统一创建、挂载、移除和销毁。
 - `TabSessionController`：协调 TabRepository 与 WebViewHost，统一处理标签创建、选择、关闭、会话恢复，以及所有 WebView 随 Activity 进入后台时的暂停、返回前台时的恢复和整体销毁；不依赖 Activity 或具体界面。
@@ -90,7 +90,7 @@ Credentials → Android Keystore
 - `BrowserDownloadHandler`：把 WebView 下载事件转换成下载请求，不负责下载 UI 或文件保存。
 - `FileChooserCoordinator`：持有待处理的网页文件选择回调，生成系统选择器 Intent 并把返回 URI 交回 WebView；Activity 只负责启动 Android Activity Result Launcher。
 
-当前 package 已按职责开始落位：`workspace` 包含 `WorkspaceController`，只管理标签组成员关系和工作区呈现模式，不创建或销毁标签/WebView；`tabs` 包含 `Tab`、`TabRepository`、`TabSessionController`；`web` 包含 `WebViewFactory`、`WebViewHost`、`BrowserWebViewClient`、`BrowserWebChromeClient`、`BrowserPageCoordinator`；`navigation` 包含 `NavigationController`、`IncomingShareHandler`；`downloads` 包含 `BrowserDownloadHandler`；`files` 包含 `FileChooserCoordinator`。`BrowserActivity` 仍负责组装 UI 回调、启动系统选择器和下载确认 UI。下一步要抽离下载用例、窗口/工作区状态和 WebView 内存生命周期；不能把当前拆分描述成已经完成全部模块化。
+当前 package 已按职责开始落位：`workspace` 包含 `WorkspaceController`，只管理标签组成员关系和工作区呈现模式，不创建或销毁标签/WebView；`ui.workspace` 包含 `WorkspaceDialogs`，负责分组选择、创建、重命名和删除的 Android 对话框；`tabs` 包含 `Tab`、`TabRepository`、`TabSessionController`；`web` 包含 `WebViewFactory`、`WebViewHost`、`BrowserWebViewClient`、`BrowserWebChromeClient`、`BrowserPageCoordinator`；`navigation` 包含 `NavigationController`、`IncomingShareHandler`；`downloads` 包含 `BrowserDownloadHandler`；`files` 包含 `FileChooserCoordinator`。`BrowserActivity` 仍负责组装 UI 回调、启动系统选择器和下载确认 UI。当前标签总览已经显示分组标签，并允许用户从标签行选择分组；分组管理对话框独立放在 `ui.workspace`，状态由 `WorkspaceController` 持有。`SPLIT` / `FLOATING` 目前只有状态模型，没有实际双 WebView 布局或浮动窗口，不得显示为已支持功能。下一步要抽离下载用例、完成 WebView 内存生命周期策略，再把真正的窗口布局接入工作区；不能把当前拆分描述成已经完成全部模块化。
 
 ## 数据与存储边界
 
