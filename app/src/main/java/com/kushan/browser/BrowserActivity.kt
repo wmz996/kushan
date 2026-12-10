@@ -138,6 +138,7 @@ class BrowserActivity : AppCompatActivity() {
             onFloat = ::openFloating,
             onClose = ::closeTab,
             onRelease = ::confirmReleaseTab,
+            onTogglePin = ::togglePinnedTab,
             displayUrl = ::displayUrl
         )
         tabList.adapter = tabAdapter
@@ -309,6 +310,13 @@ class BrowserActivity : AppCompatActivity() {
             .show()
     }
 
+    private fun togglePinnedTab(tab: Tab) {
+        if (tabSessions.setPinned(tab.id, !tab.isPinned)) {
+            refreshTabs()
+            toast(if (tab.isPinned) "已固定到标签列表顶部" else "已取消固定")
+        }
+    }
+
     private fun openFloating(tab: Tab) {
         if (workspaceController.mode == com.kushan.browser.workspace.WorkspaceMode.SPLIT) {
             exitSplitWorkspace()
@@ -358,6 +366,7 @@ class BrowserActivity : AppCompatActivity() {
                         tab.id in workspaceController.splitTabIds(),
                     isFloating = workspaceController.floatingWindows.findByTab(tab.id) != null,
                     isDiscarded = tab.isDiscarded,
+                    isPinned = tab.isPinned,
                     thumbnail = tabThumbnailCache[tab.id]
                 )
             }

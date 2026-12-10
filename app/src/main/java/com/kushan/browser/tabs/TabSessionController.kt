@@ -53,7 +53,8 @@ class TabSessionController(
             select = select,
             restoredId = null,
             title = "",
-            discarded = false
+            discarded = false,
+            pinned = false
         )
 
     private fun createTab(
@@ -61,12 +62,14 @@ class TabSessionController(
         select: Boolean,
         restoredId: Int?,
         title: String,
-        discarded: Boolean
+        discarded: Boolean,
+        pinned: Boolean
     ): Tab {
         val tab = repository.create(restoredId)
         tab.title = title
         tab.url = url
         tab.isDiscarded = discarded
+        tab.isPinned = pinned
 
         try {
             if (!discarded) ensureLive(tab, container)
@@ -115,7 +118,8 @@ class TabSessionController(
                     select = false,
                     restoredId = entry.id,
                     title = entry.title,
-                    discarded = entry.isDiscarded
+                    discarded = entry.isDiscarded,
+                    pinned = entry.isPinned
                 )
             }
             val selected = tabs.firstOrNull { it.id == snapshot.currentTabId } ?: tabs.first()
@@ -155,6 +159,10 @@ class TabSessionController(
         visibleTabIds = validIds.ifEmpty { current?.let { setOf(it.id) }.orEmpty() }
         applyVisibility()
     }
+
+    /** Pin/unpin a tab through the tab repository's ordering rules. */
+    fun setPinned(tabId: Int, pinned: Boolean): Boolean =
+        repository.setPinned(tabId, pinned)
 
     /**
      * Destroy a background WebView but keep its tab metadata and URL.

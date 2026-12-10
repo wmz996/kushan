@@ -9,14 +9,17 @@ data class Tab(
     var title: String = "",
     var url: String = "",
     /** True when the live WebView was deliberately released to free memory. */
-    var isDiscarded: Boolean = false
+    var isDiscarded: Boolean = false,
+    /** Pinned tabs are kept before unpinned tabs in the user's tab order. */
+    var isPinned: Boolean = false
 )
 
 data class TabSessionEntry(
     val id: Int,
     val title: String,
     val url: String,
-    val isDiscarded: Boolean = false
+    val isDiscarded: Boolean = false,
+    val isPinned: Boolean = false
 )
 
 data class TabSessionSnapshot(
@@ -51,6 +54,26 @@ class TabRepository {
         return true
     }
 
+    /**
+     * Pin/unpin a tab and keep all pinned tabs in one leading section.
+     * Existing relative order within the pinned and unpinned sections is preserved.
+     */
+    fun setPinned(tabId: Int, pinned: Boolean): Boolean {
+        val index = mutableTabs.indexOfFirst { it.id == tabId }
+        if (index < 0) return false
+
+        val tab = mutableTabs.removeAt(index)
+        tab.isPinned = pinned
+        val insertAt = if (pinned) {
+            mutableTabs.indexOfLast { it.isPinned } + 1
+        } else {
+            mutableTabs.indexOfFirst { !it.isPinned }
+                .takeIf { it >= 0 } ?: mutableTabs.size
+        }
+        mutableTabs.add(insertAt.coerceIn(0, mutableTabs.size), tab)
+        return true
+    }
+
     /** Removes a tab and returns its former index, or -1 if it was not present. */
     fun remove(tab: Tab): Int {
         val index = mutableTabs.indexOfFirst { it.id == tab.id }
@@ -60,7 +83,7 @@ class TabRepository {
         return index
     }
 
-    /** Version 3 also persists whether a background WebView was deliberately released. */
+    /** Version 4 persists both deliberate WebView release and pinned-tab state. */
     fun serializeSession(): String {
         val entries = JSONArray()
         mutableTabs.forEach { tab ->
@@ -71,17 +94,18 @@ class TabRepository {
                         .put("title", tab.title)
                         .put("url", tab.url)
                         .put("discarded", tab.isDiscarded)
+                        .put("pinned", tab.isPinned)
                 )
             }
         }
         return JSONObject()
-            .put("version", 3)
+            .put("version", 4)
             .put("currentTabId", current?.id ?: -1)
             .put("tabs", entries)
             .toString()
     }
 
-    /** Reads version 2/3 sessions and migrates the legacy JSON array of URLs. */
+    /** Reads version 2–4 sessions and migrates the legacy JSON array of URLs. */
     fun parseSession(serialized: String, limit: Int = 8): TabSessionSnapshot {
         if (limit <= 0 || serialized.isBlank()) return TabSessionSnapshot(emptyList(), null)
         return try {
@@ -92,7 +116,7 @@ class TabRepository {
             } else {
                 val root = JSONObject(serialized)
                 val version = root.optInt("version", 0)
-                if (version !in 2..3) {
+                if (version !in 2..4) {
                     return TabSessionSnapshot(emptyList(), null)
                 }
                 val array = root.optJSONArray("tabs") ?: return TabSessionSnapshot(emptyList(), null)
@@ -109,7 +133,8 @@ class TabRepository {
                             id = id,
                             title = item.optString("title", ""),
                             url = url,
-                            isDiscarded = version >= 3 && item.optBoolean("discarded", false)
+                            isDiscarded = version >= 3 && item.optBoolean("discarded", false),
+                            isPinned = version >= 4 && item.optBoolean("pinned", false)
                         )
                     )
                 }

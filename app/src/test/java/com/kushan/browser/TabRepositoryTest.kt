@@ -79,11 +79,12 @@ class TabRepositoryTest {
     }
 
     @Test
-    fun versionThreeSessionPreservesStableIdsTitlesAndCurrentTab() {
+    fun versionFourSessionPreservesStableIdsTitlesAndCurrentTab() {
         val repository = TabRepository()
         repository.create(4).apply {
             title = "ChatGPT"
             url = "https://chatgpt.com"
+            isPinned = true
         }
         val second = repository.create(9).apply {
             title = "Gemini"
@@ -95,6 +96,7 @@ class TabRepositoryTest {
 
         assertEquals(listOf(4, 9), restored.tabs.map { it.id })
         assertEquals(listOf("ChatGPT", "Gemini"), restored.tabs.map { it.title })
+        assertEquals(listOf(true, false), restored.tabs.map { it.isPinned })
         assertEquals(9, restored.currentTabId)
         assertEquals(
             listOf("https://chatgpt.com", "https://gemini.google.com"),
@@ -167,6 +169,41 @@ class TabRepositoryTest {
 
         assertEquals(listOf(7), snapshot.tabs.map { it.id })
         assertEquals(7, snapshot.currentTabId)
+    }
+
+    @Test
+    fun versionThreeSessionDefaultsPinnedFlagToFalseAndKeepsReleasedFlag() {
+        val session = """{"version":3,"currentTabId":4,"tabs":[
+            {"id":4,"title":"released","url":"https://old.example","discarded":true}
+        ]}"""
+
+        val restored = TabRepository().parseSession(session)
+
+        assertEquals(true, restored.tabs.single().isDiscarded)
+        assertEquals(false, restored.tabs.single().isPinned)
+    }
+
+    @Test
+    fun pinningMovesTabsToTheFrontAndUnpinningPreservesSectionOrder() {
+        val repository = TabRepository()
+        val first = repository.create().apply { url = "https://one.example" }
+        val second = repository.create().apply { url = "https://two.example" }
+        val third = repository.create().apply { url = "https://three.example" }
+        val fourth = repository.create().apply { url = "https://four.example" }
+
+        assertTrue(repository.setPinned(second.id, true))
+        assertTrue(repository.setPinned(fourth.id, true))
+        assertEquals(listOf(second, fourth, first, third), repository.tabs)
+
+        assertTrue(repository.setPinned(second.id, false))
+        assertEquals(listOf(fourth, second, first, third), repository.tabs)
+        assertEquals(false, second.isPinned)
+        assertEquals(true, fourth.isPinned)
+    }
+
+    @Test
+    fun pinningUnknownTabReturnsFalse() {
+        assertFalse(TabRepository().setPinned(404, true))
     }
 
     @Test
