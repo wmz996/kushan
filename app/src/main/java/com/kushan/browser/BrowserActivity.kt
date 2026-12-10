@@ -7,6 +7,7 @@ import com.kushan.browser.tabs.TabSelectionController
 import com.kushan.browser.workspace.WorkspaceController
 import com.kushan.browser.ui.workspace.WorkspaceDialogs
 import com.kushan.browser.ui.workspace.FloatingWorkspaceView
+import com.kushan.browser.ui.workspace.SplitWorkspaceView
 import com.kushan.browser.ui.tabs.TabOverviewAdapter
 import com.kushan.browser.ui.tabs.TabOverviewItem
 import com.kushan.browser.ui.tabs.TabOverviewFilter
@@ -16,6 +17,7 @@ import com.kushan.browser.downloads.BrowserDownloadHandler
 import com.kushan.browser.files.FileChooserCoordinator
 import com.kushan.browser.navigation.IncomingShareHandler
 import com.kushan.browser.navigation.NavigationController
+import com.kushan.browser.navigation.AddressInputResolver
 import com.kushan.browser.privacy.SitePermissionPromptController
 import com.kushan.browser.web.BrowserChromeCallbacks
 import com.kushan.browser.web.BrowserPageCoordinator
@@ -29,15 +31,12 @@ import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Intent
 import android.content.res.Configuration
-import android.graphics.Color
 import android.net.Uri
 import android.os.Bundle
 import android.os.Message
 import android.text.Editable
 import android.text.TextWatcher
-import android.view.MotionEvent
 import android.view.View
-import android.view.ViewGroup
 import android.view.inputmethod.EditorInfo
 import android.webkit.ValueCallback
 import android.webkit.WebChromeClient
@@ -51,7 +50,6 @@ import android.webkit.WebViewClient
 import android.widget.EditText
 import android.widget.FrameLayout
 import android.widget.ImageView
-import android.widget.LinearLayout
 import android.widget.PopupMenu
 import android.widget.ProgressBar
 import android.widget.TextView
@@ -90,8 +88,7 @@ class BrowserActivity : AppCompatActivity() {
     private val workspaceController = WorkspaceController()
     private lateinit var workspaceDialogs: WorkspaceDialogs
     private lateinit var floatingWorkspace: FloatingWorkspaceView
-    private var splitRoot: LinearLayout? = null
-    private var renderedSplitIds: List<Int>? = null
+    private lateinit var splitWorkspaceView: SplitWorkspaceView
     private var isRestoringSession = false
     private val tabs: List<Tab> get() = tabSessions.tabs
     private val current: Tab? get() = tabSessions.current
@@ -99,6 +96,10 @@ class BrowserActivity : AppCompatActivity() {
     private var desktop = true
 
     private val fileChooserCoordinator = FileChooserCoordinator()
+    private val addressInputResolver = AddressInputResolver(
+        searchEngine = { Prefs.searchEngine },
+        encodeQuery = { Uri.encode(it) }
+    )
     private lateinit var sitePermissionPromptController: SitePermissionPromptController
     private val filePicker = registerForActivityResult(
         ActivityResultContracts.StartActivityForResult()
@@ -140,6 +141,7 @@ class BrowserActivity : AppCompatActivity() {
 
         container = findViewById(R.id.web_container)
         tabSessions = TabSessionController(this, container, { desktop }, ::hook)
+        splitWorkspaceView = SplitWorkspaceView(this, container, tabSessions, ::focusSplitTab)
         workspaceDialogs = WorkspaceDialogs(this, workspaceController) { refreshTabs() }
         urlEdit = findViewById(R.id.url_edit)
         progress = findViewById(R.id.progress)
@@ -348,7 +350,7 @@ class BrowserActivity : AppCompatActivity() {
         floatingWorkspace.removeTab(tab.id)
         val selected = tabSessions.close(tab, Prefs.HOME)
         if (tabs.none { it.id == tab.id }) workspaceController.removeTab(tab.id)
-        if (workspaceController.mode != com.kushan.browser.workspace.WorkspaceMode.SPLIT && splitRoot != null) {
+        if (workspaceController.mode != com.kushan.browser.workspace.WorkspaceMode.SPLIT && splitWorkspaceView.isShowing) {
             clearSplitLayout()
         }
         if (wasCurrent && selected != null) {
@@ -641,59 +643,11 @@ class BrowserActivity : AppCompatActivity() {
             return
         }
 
-        clearSplitLayout()
-        val active = tabs.firstOrNull { it.id == current?.id && it.id in ids }
-            ?: tabs.first { it.id == ids.first() }
-        tabSessions.select(active)
-
-        val split = LinearLayout(this).apply {
-            orientation = if (resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE) {
-                LinearLayout.HORIZONTAL
-            } else {
-                LinearLayout.VERTICAL
-            }
+        if (splitWorkspaceView.show(ids, current?.id) == null) {
+            workspaceController.setMode(com.kushan.browser.workspace.WorkspaceMode.TABS)
+            clearSplitLayout()
+            return
         }
-        val primaryPane = FrameLayout(this)
-        val secondaryPane = FrameLayout(this)
-        val primaryParams: LinearLayout.LayoutParams
-        val secondaryParams: LinearLayout.LayoutParams
-        if (split.orientation == LinearLayout.HORIZONTAL) {
-            primaryParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f)
-            secondaryParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f)
-            primaryParams.marginEnd = dp(1)
-            secondaryParams.marginStart = dp(1)
-        } else {
-            primaryParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f)
-            secondaryParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f)
-            primaryParams.bottomMargin = dp(1)
-            secondaryParams.topMargin = dp(1)
-        }
-        split.addView(primaryPane, primaryParams)
-        split.addView(secondaryPane, secondaryParams)
-        split.setBackgroundColor(Color.parseColor("#2A3034"))
-        container.addView(
-            split,
-            FrameLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT,
-                ViewGroup.LayoutParams.MATCH_PARENT
-            )
-        )
-
-        val primaryId = ids[0]
-        val secondaryId = ids[1]
-        tabSessions.attachTo(primaryId, primaryPane)
-        tabSessions.attachTo(secondaryId, secondaryPane)
-        tabSessions.webView(primaryId).setOnTouchListener { _, event ->
-            if (event.actionMasked == MotionEvent.ACTION_DOWN) focusSplitTab(primaryId)
-            false
-        }
-        tabSessions.webView(secondaryId).setOnTouchListener { _, event ->
-            if (event.actionMasked == MotionEvent.ACTION_DOWN) focusSplitTab(secondaryId)
-            false
-        }
-        tabSessions.setVisibleTabs(ids.toSet())
-        splitRoot = split
-        renderedSplitIds = ids
         btnExitSplit.visibility = View.VISIBLE
         current?.let { urlEdit.setText(displayUrl(it.url)) }
         updateNav()
@@ -719,22 +673,9 @@ class BrowserActivity : AppCompatActivity() {
     }
 
     private fun clearSplitLayout() {
-        val ids = renderedSplitIds.orEmpty()
-        ids.forEach { id ->
-            if (tabs.any { it.id == id }) {
-                tabSessions.webView(id).setOnTouchListener(null)
-                tabSessions.attachTo(id, container)
-            }
-        }
-        splitRoot?.let { container.removeView(it) }
-        splitRoot = null
-        renderedSplitIds = null
+        splitWorkspaceView.clear(current?.id)
         btnExitSplit.visibility = View.GONE
-        tabSessions.setVisibleTabs(current?.let { setOf(it.id) }.orEmpty())
     }
-
-    private fun dp(value: Int): Int =
-        (value * resources.displayMetrics.density).toInt()
 
     private fun hideTabs() {
         if (tabSelectionController.isActive) setTabSelectionMode(false)
@@ -931,30 +872,10 @@ class BrowserActivity : AppCompatActivity() {
         if (u.startsWith(Prefs.HOME) || u.startsWith("file:///android_asset")) "" else u
 
     private fun navigate(input: String) {
-        val q = input.trim()
-        if (q.isEmpty()) return
-        val t = current ?: newTab(Prefs.HOME)
-        val url = if (looksUrl(q)) q else searchUrl(q)
-        t.web.loadUrl(url)
+        val target = addressInputResolver.resolve(input) ?: return
+        val tab = current ?: newTab(Prefs.HOME)
+        tab.web.loadUrl(target)
         urlEdit.clearFocus()
-    }
-
-    private fun looksUrl(s: String): Boolean {
-        if (Regex("^[a-zA-Z][a-zA-Z0-9+.-]*://").containsMatchIn(s)) return true
-        if (Regex("^localhost(:\\d+)?(/.*)?$", RegexOption.IGNORE_CASE).matches(s)) return true
-        if (Regex("^\\d{1,3}(\\.\\d{1,3}){3}(:\\d+)?(/.*)?$").matches(s)) return true
-        return Regex("^[\\w-]+(\\.[\\w-]+)+(/.*|:\\d+.*)?$").matches(s) && !s.contains(' ')
-    }
-
-    private fun searchUrl(q: String): String {
-        val e = Prefs.searchEngine
-        val base = when (e) {
-            "baidu" -> "https://www.baidu.com/s?wd="
-            "google" -> "https://www.google.com/search?q="
-            "ddg" -> "https://duckduckgo.com/?q="
-            else -> "https://www.bing.com/search?q="
-        }
-        return base + Uri.encode(q)
     }
 
     private fun reload() {
