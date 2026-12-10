@@ -198,7 +198,10 @@ class WorkspaceController {
                             validTabIds
                         )
                     }
-                    mode = if (floatingWindows.all.isNotEmpty()) {
+                    mode = if (version < 3 || floatingWindows.all.isNotEmpty()) {
+                        // Versions 1–2 stored the workspace mode but had no window geometry.
+                        // Preserve that legacy state; the Activity safely falls back to TABS
+                        // when there are no concrete floating windows to reattach.
                         WorkspaceMode.FLOATING
                     } else {
                         WorkspaceMode.TABS
