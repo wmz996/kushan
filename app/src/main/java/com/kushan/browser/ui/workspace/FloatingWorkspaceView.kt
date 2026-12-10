@@ -96,6 +96,10 @@ class FloatingWorkspaceView(
 
     fun removeTab(tabId: Int) {
         val window = state.findByTab(tabId) ?: return
+        sessions.webView(tabId).setOnTouchListener(null)
+        // Reattach before the session controller decides whether to destroy the tab.
+        // The last remaining tab is kept alive and navigated home instead of being removed.
+        sessions.attachTo(tabId, container)
         views.remove(window.id)?.let { container.removeView(it.root) }
         state.removeTab(tabId)
         updateVisibleTabs()
