@@ -33,7 +33,7 @@ jobs:
           gradle-version: '8.9'
 
       - name: Run unit tests
-        run: gradle :app:testDebugUnitTest --no-daemon --stacktrace
+        run: gradle testDebugUnitTest --no-daemon --stacktrace
 
       - name: Build debug APK
         run: gradle :app:assembleDebug --no-daemon --stacktrace

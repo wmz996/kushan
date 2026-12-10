@@ -15,4 +15,4 @@ dependencyResolutionManagement {
 }
 
 rootProject.name = "kushan"
-include(":app")
+include(":app", ":core", ":web", ":ai", ":workspace")
