@@ -591,15 +591,25 @@ class BrowserActivity : AppCompatActivity() {
             isAsset = ::isAsset,
             afterLoad = { view, url ->
                 afterLoad(view, url)
-                // Mark previews stale after navigation; draw only when the overview is open.
+                // Mark previews stale after navigation; draw only for visible search results.
                 tabThumbnailCache.remove(tab.id)
-                if (tabPanel.visibility == View.VISIBLE) {
+                val isVisibleResult = tabPanel.visibility == View.VISIBLE &&
+                    filteredTabsForOverview().any { it.id == tab.id }
+                if (isVisibleResult) {
                     view.post {
-                        if (tabs.any { it.id == tab.id }) {
+                        if (
+                            !isFinishing && !isDestroyed &&
+                            hasWindowFocus() &&
+                            tabPanel.visibility == View.VISIBLE &&
+                            filteredTabsForOverview().any { it.id == tab.id } &&
+                            tabs.any { it.id == tab.id }
+                        ) {
                             tabThumbnailCache.capture(tab.id, view)
                             refreshTabOverview()
                         }
                     }
+                } else if (tabPanel.visibility == View.VISIBLE) {
+                    refreshTabOverview()
                 }
             },
             saveHistory = { title, url -> Bookmarks.pushHistory(this, title, url) },
