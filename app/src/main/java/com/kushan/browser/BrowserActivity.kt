@@ -302,6 +302,8 @@ class BrowserActivity : AppCompatActivity() {
                     tab = tab,
                     groupName = groupNames[tab.id],
                     isCurrent = tab.id == current?.id,
+                    isSplitPane = workspaceController.mode == com.kushan.browser.workspace.WorkspaceMode.SPLIT &&
+                        tab.id in workspaceController.splitTabIds(),
                     isFloating = workspaceController.floatingWindows.findByTab(tab.id) != null,
                     thumbnail = tabThumbnailCache[tab.id]
                 )
