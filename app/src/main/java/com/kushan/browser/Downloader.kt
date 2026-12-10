@@ -1,7 +1,11 @@
 package com.kushan.browser
 
 import android.content.Context
+import android.content.ContentValues
 import android.net.Uri
+import android.os.Build
+import android.os.Environment
+import android.provider.MediaStore
 import android.provider.DocumentsContract
 import android.webkit.CookieManager
 import okhttp3.OkHttpClient
@@ -139,21 +143,46 @@ object Downloader {
                 }
             }
         }
-        // 没有选过目录时，落到应用自己的外部私有目录：
-        // 其他应用（以及文件管理器）看不到，卸载应用时随之清除。
+        // Android 10+ uses a single MediaStore row in Downloads/Kushan.
+        // This does not request broad storage access or a directory-wide grant.
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            var uri: Uri? = null
+            return try {
+                val safeName = File(rawName).name.ifBlank { "download-${System.currentTimeMillis()}" }
+                val values = ContentValues().apply {
+                    put(MediaStore.MediaColumns.DISPLAY_NAME, safeName)
+                    put(MediaStore.MediaColumns.MIME_TYPE, mime.ifBlank { "application/octet-stream" })
+                    put(MediaStore.MediaColumns.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS + "/Kushan")
+                    put(MediaStore.MediaColumns.IS_PENDING, 1)
+                }
+                uri = ctx.contentResolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values)
+                    ?: throw java.io.IOException("Unable to create MediaStore download")
+                ctx.contentResolver.openOutputStream(uri!!)?.use { writer(it) }
+                    ?: throw java.io.IOException("Unable to open MediaStore download")
+                val complete = ContentValues().apply { put(MediaStore.MediaColumns.IS_PENDING, 0) }
+                ctx.contentResolver.update(uri!!, complete, null, null)
+                Saved(safeName, "下载/Kushan")
+            } catch (e: Exception) {
+                uri?.let { runCatching { ctx.contentResolver.delete(it, null, null) } }
+                null
+            }
+        }
+        // Older Android versions have no scoped Downloads MediaStore API here.
         return try {
             val dir = File(ctx.getExternalFilesDir(null), "downloads")
             dir.mkdirs()
-            val f = File(dir, rawName)
+            val safeName = File(rawName).name
+            val f = File(dir, safeName)
             FileOutputStream(f).use { writer(it) }
-            Saved(rawName, dir.absolutePath)
+            Saved(safeName, dir.absolutePath)
         } catch (e: Exception) {
             try {
                 val dir = File(ctx.filesDir, "downloads")
                 dir.mkdirs()
-                val f = File(dir, rawName)
+                val safeName = File(rawName).name
+                val f = File(dir, safeName)
                 FileOutputStream(f).use { writer(it) }
-                Saved(rawName, dir.absolutePath)
+                Saved(safeName, dir.absolutePath)
             } catch (e2: Exception) {
                 null
             }
