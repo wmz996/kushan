@@ -139,11 +139,20 @@ class BrowserActivity : AppCompatActivity() {
             displayUrl = ::displayUrl
         )
         tabList.adapter = tabAdapter
+        tabList.addOnScrollListener(object : RecyclerView.OnScrollListener() {
+            override fun onScrollStateChanged(recyclerView: RecyclerView, newState: Int) {
+                if (newState == RecyclerView.SCROLL_STATE_IDLE && tabPanel.visibility == View.VISIBLE) {
+                    recyclerView.post { captureMissingTabThumbnails() }
+                }
+            }
+        })
         tabSearch.addTextChangedListener(object : TextWatcher {
             override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) = Unit
             override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {
                 refreshTabOverview()
-                if (tabPanel.visibility == View.VISIBLE) captureMissingTabThumbnails()
+                if (tabPanel.visibility == View.VISIBLE) {
+                    tabList.post { captureMissingTabThumbnails() }
+                }
             }
             override fun afterTextChanged(s: Editable?) = Unit
         })
@@ -316,10 +325,21 @@ class BrowserActivity : AppCompatActivity() {
         }
     }
 
-    /** Capture only visible search results, one WebView per UI turn. */
+    private fun visibleTabsForPreviews(): List<Tab> {
+        val layout = tabList.layoutManager as? LinearLayoutManager
+            ?: return filteredTabsForOverview().take(3)
+        val first = layout.findFirstVisibleItemPosition()
+        val last = layout.findLastVisibleItemPosition()
+        if (first == RecyclerView.NO_POSITION || last == RecyclerView.NO_POSITION) {
+            return filteredTabsForOverview().take(3)
+        }
+        return tabAdapter.tabsBetweenPositions(first, last)
+    }
+
+    /** Capture only on-screen cards, one WebView per UI turn. */
     private fun captureMissingTabThumbnails(
         index: Int = 0,
-        snapshot: List<Tab> = filteredTabsForOverview(),
+        snapshot: List<Tab> = visibleTabsForPreviews(),
         expectedQuery: String = if (::tabSearch.isInitialized) tabSearch.text?.toString().orEmpty() else ""
     ) {
         if (
@@ -392,13 +412,13 @@ class BrowserActivity : AppCompatActivity() {
     private fun showTabs() {
         refreshTabOverview()
         tabPanel.visibility = View.VISIBLE
-        captureMissingTabThumbnails()
+        tabList.post { captureMissingTabThumbnails() }
     }
 
     override fun onWindowFocusChanged(hasFocus: Boolean) {
         super.onWindowFocusChanged(hasFocus)
         if (hasFocus && ::tabPanel.isInitialized && tabPanel.visibility == View.VISIBLE) {
-            captureMissingTabThumbnails()
+            tabList.post { captureMissingTabThumbnails() }
         }
     }
 
