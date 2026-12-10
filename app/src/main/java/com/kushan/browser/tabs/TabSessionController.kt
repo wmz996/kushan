@@ -1,5 +1,8 @@
 package com.kushan.browser.tabs
 
+import com.kushan.browser.web.WebViewFactory
+import com.kushan.browser.web.WebViewHost
+
 import android.content.Context
 import android.view.View
 import android.view.ViewGroup
