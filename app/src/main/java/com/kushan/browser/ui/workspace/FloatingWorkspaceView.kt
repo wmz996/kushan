@@ -321,14 +321,23 @@ class FloatingWorkspaceView(
 
     private fun closeWindow(windowId: Long) {
         val window = state.all.firstOrNull { it.id == windowId } ?: return
+        val wasCurrent = sessions.current?.id == window.tabId
         sessions.webView(window.tabId).setOnTouchListener(null)
         views.remove(windowId)?.let { container.removeView(it.root) }
         state.close(windowId)
         if (sessions.tabs.any { it.id == window.tabId }) {
             sessions.attachTo(window.tabId, container)
         }
-        updateVisibleTabs()
-        if (state.all.isEmpty()) onEmpty()
+
+        if (state.all.isEmpty()) {
+            updateVisibleTabs()
+            onEmpty()
+        } else if (wasCurrent) {
+            // Keep the address bar and current-tab state aligned with a remaining window.
+            state.all.maxByOrNull { it.zOrder }?.let { focus(it.id) }
+        } else {
+            updateVisibleTabs()
+        }
         onChanged()
     }
 
