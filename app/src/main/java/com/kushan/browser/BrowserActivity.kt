@@ -318,9 +318,10 @@ class BrowserActivity : AppCompatActivity() {
     private fun captureMissingTabThumbnails(
         index: Int = 0,
         snapshot: List<Tab> = filteredTabsForOverview(),
-        expectedQuery: String = tabSearch.text?.toString().orEmpty()
+        expectedQuery: String = if (::tabSearch.isInitialized) tabSearch.text?.toString().orEmpty() else ""
     ) {
         if (
+            !::tabSearch.isInitialized ||
             isFinishing || isDestroyed ||
             tabPanel.visibility != View.VISIBLE ||
             !hasWindowFocus() ||
@@ -340,6 +341,7 @@ class BrowserActivity : AppCompatActivity() {
         }
         webView.post {
             if (
+                ::tabSearch.isInitialized &&
                 !isFinishing && !isDestroyed &&
                 hasWindowFocus() &&
                 tabPanel.visibility == View.VISIBLE &&
