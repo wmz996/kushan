@@ -231,10 +231,6 @@ class FloatingWorkspaceView(
     }
 
     private fun dragListener(windowId: Long) = View.OnTouchListener { view, event ->
-        var startX = 0f
-        var startY = 0f
-        var initialX = 0
-        var initialY = 0
         when (event.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
                 val window = state.all.firstOrNull { it.id == windowId } ?: return@OnTouchListener false
@@ -256,6 +252,8 @@ class FloatingWorkspaceView(
             }
             MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
                 view.tag = null
+                state.snapToEdges(windowId, viewport(), dp(24))
+                render(windowId)
                 onChanged()
                 true
             }
@@ -357,7 +355,11 @@ class FloatingWorkspaceView(
         sessions.setVisibleTabs(visible)
     }
 
-    private fun viewport() = WindowViewport(container.width, container.height)
+    private fun viewport() = WindowViewport(
+        container.width,
+        container.height,
+        context.resources.displayMetrics.density
+    )
 
     private fun dp(value: Int): Int =
         (value * context.resources.displayMetrics.density).toInt()
