@@ -3,16 +3,21 @@ package com.kushan.app.ui
 import android.content.Context
 import android.view.View
 import android.view.ViewGroup
+import kotlin.math.ceil
 import kotlin.math.max
 
 /**
- * 窗格容器：1 / 2 / 4 三种排布，手动测量保证每个窗格严格等分。
- * 2 个窗格时上下排（手机上宽度更够用），4 个时 2×2。
+ * 窗格容器：1 / 2 / 4 / 6 个窗格，等分排布。
+ *
+ * - 1、2 个：单列上下排，手机上宽度够用
+ * - 3 个以上：两列，行数按 ceil(n / 2)
+ * - 单窗格放大：只显示指定窗格并铺满
  */
 class PaneGrid(context: Context) : ViewGroup(context) {
 
     private val cells = ArrayList<PaneCell>()
     private var shown = 1
+    private var maximized = -1
 
     init {
         setPadding(context.dp(3), context.dp(3), context.dp(3), context.dp(3))
@@ -20,17 +25,30 @@ class PaneGrid(context: Context) : ViewGroup(context) {
     }
 
     fun setPaneCount(count: Int) {
-        val target = count.coerceIn(1, 4)
+        val target = count.coerceIn(1, 6)
         while (cells.size < target) {
             val cell = PaneCell(context, cells.size)
             addView(cell)
             cells.add(cell)
         }
         shown = target
-        cells.forEachIndexed { index, cell ->
-            cell.visibility = if (index < shown) View.VISIBLE else View.GONE
-        }
+        syncVisibility()
         requestLayout()
+    }
+
+    fun setMaximized(index: Int) {
+        maximized = if (index in 0 until shown) index else -1
+        syncVisibility()
+        requestLayout()
+    }
+
+    fun maximizedIndex(): Int = maximized
+
+    private fun syncVisibility() {
+        cells.forEachIndexed { index, cell ->
+            val visible = index < shown && (maximized < 0 || index == maximized)
+            cell.visibility = if (visible) View.VISIBLE else View.GONE
+        }
     }
 
     fun cell(index: Int): PaneCell? = cells.getOrNull(index)
@@ -39,7 +57,7 @@ class PaneGrid(context: Context) : ViewGroup(context) {
 
     private fun columns(): Int = if (shown <= 2) 1 else 2
 
-    private fun rows(): Int = if (shown <= 2) shown else 2
+    private fun rows(): Int = if (maximized >= 0) 1 else ceil(shown.toDouble() / columns()).toInt()
 
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
         val width = MeasureSpec.getSize(widthMeasureSpec)
@@ -58,26 +76,32 @@ class PaneGrid(context: Context) : ViewGroup(context) {
         setMeasuredDimension(width, height)
     }
 
+    private fun fullWidth(): Int = width - paddingLeft - paddingRight - context.dp(3) * 2
+
     override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
         val gap = context.dp(3)
+        if (maximized >= 0) {
+            val cell = cells.getOrNull(maximized) ?: return
+            cell.layout(
+                paddingLeft + gap,
+                paddingTop + gap,
+                width - paddingRight - gap,
+                height - paddingBottom - gap
+            )
+            return
+        }
         val cols = columns()
-        val cellW = if (cols == 1) {
-            width - paddingLeft - paddingRight - gap * 2
-        } else {
-            (width - paddingLeft - paddingRight - gap * 3) / 2
-        }
         val rows = rows()
-        val cellH = if (rows == 1) {
-            height - paddingTop - paddingBottom - gap * 2
-        } else {
-            (height - paddingTop - paddingBottom - gap * 3) / 2
-        }
+        val cellW = (width - paddingLeft - paddingRight - gap * (cols + 1)) / cols
+        val cellH = (height - paddingTop - paddingBottom - gap * (rows + 1)) / rows
         for (i in 0 until shown) {
             val col = i % cols
             val row = i / cols
+            val inRow = minOf(cols, shown - row * cols)
+            val width = if (inRow == 1) fullWidth() else cellW
             val left = paddingLeft + gap + col * (cellW + gap)
             val top = paddingTop + gap + row * (cellH + gap)
-            cells[i].layout(left, top, left + cellW, top + cellH)
+            cells[i].layout(left, top, left + width, top + cellH)
         }
     }
 }

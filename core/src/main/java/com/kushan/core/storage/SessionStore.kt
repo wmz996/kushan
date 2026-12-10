@@ -65,7 +65,7 @@ object SessionStore {
             }
             Snapshot(
                 tabs = tabs,
-                layoutPanes = root.optInt("layout", 2).coerceIn(1, 4),
+                layoutPanes = root.optInt("layout", 2).coerceIn(1, 6),
                 paneTabIds = panes,
                 focusedPane = root.optInt("focused", 0)
             )

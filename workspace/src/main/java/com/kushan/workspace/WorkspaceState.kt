@@ -33,6 +33,33 @@ class WorkspaceState(private val idFactory: () -> String = { Ids.next("tab") }) 
 
     fun indexOfTab(tabId: String): Int = panes.indexOfFirst { it.tabId == tabId }
 
+    fun isShown(tabId: String): Boolean = panes.any { it.tabId == tabId }
+
+    /**
+     * 把一个标签摆到某个窗格里。已经在别的窗格显示时只切焦点，不搬动，
+     * 这样「点标签」既能把后台标签换进来，也能定位到已有的窗格。
+     */
+    fun show(tabId: String, paneIndex: Int = focusedIndex): Boolean {
+        val existing = indexOfTab(tabId)
+        if (existing >= 0) {
+            focus(existing)
+            return false
+        }
+        val target = if (paneIndex in panes.indices) paneIndex else focusedIndex
+        assign(target, tabId)
+        focus(target)
+        return true
+    }
+
+    /** 淡出到后台：把窗格让给另一个标签，返回被换下的 tabId。 */
+    fun unload(tabId: String, replacement: String): String? {
+        val pane = panes.firstOrNull { it.tabId == tabId } ?: return null
+        val old = pane.tabId
+        pane.tabId = replacement
+        pane.reset()
+        return old
+    }
+
     /** 切换到指定布局，返回不再显示但仍有标签的 tabId。 */
     fun setLayout(mode: LayoutMode): List<String> {
         val dropped = mutableListOf<String>()

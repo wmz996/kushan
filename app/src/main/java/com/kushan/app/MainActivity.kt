@@ -76,11 +76,29 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun handleIntent(intent: Intent?) {
-        val data = intent?.data ?: return
+        if (intent == null) return
+        // 从别的应用分享进来的文字：抠出第一个链接打开，没链接就当搜索词
+        if (intent.action == Intent.ACTION_SEND && intent.type?.startsWith("text/") == true) {
+            val shared = intent.getStringExtra(Intent.EXTRA_TEXT).orEmpty()
+            val url = firstUrl(shared)
+            when {
+                url != null -> session.openInFocusedPane(url)
+                shared.isNotBlank() -> session.openInFocusedPane(
+                    com.kushan.core.util.Urls.toUrlOrSearch(shared.take(180))
+                )
+            }
+            return
+        }
+        val data = intent.data ?: return
         val scheme = data.scheme ?: return
         if (intent.action == Intent.ACTION_VIEW && (scheme == "http" || scheme == "https")) {
             session.openInFocusedPane(data.toString())
         }
+    }
+
+    private fun firstUrl(text: String): String? {
+        val match = Regex("https?://[^\\s\"'<>]+").find(text) ?: return null
+        return match.value
     }
 
     override fun onResume() {

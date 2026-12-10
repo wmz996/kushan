@@ -44,6 +44,8 @@ class WebHost(
         fun onRenderProcessGone(tabId: String)
         fun onPermissionRequest(origin: String)
         fun onBlockedInsecure(url: String)
+        fun onLongPress(tabId: String, url: String, imageUrl: String, text: String)
+        fun onBridgeDownload(tabId: String, name: String, mime: String, dataUrl: String)
     }
 
     private val views = HashMap<String, WebView>()
@@ -76,6 +78,21 @@ class WebHost(
         web.setDownloadListener { url, userAgent, contentDisposition, mime, _ ->
             callbacks.onDownloadRequest(url, userAgent, contentDisposition, mime)
         }
+        web.addJavascriptInterface(
+            PageBridge(
+                tabId,
+                object : PageBridge.Callbacks {
+                    override fun onLongPress(tabId: String, url: String, imageUrl: String, text: String) {
+                        callbacks.onLongPress(tabId, url, imageUrl, text)
+                    }
+
+                    override fun onBridgeDownload(tabId: String, name: String, mime: String, dataUrl: String) {
+                        callbacks.onBridgeDownload(tabId, name, mime, dataUrl)
+                    }
+                }
+            ),
+            BRIDGE_NAME
+        )
         views[tabId] = web
         return web
     }
@@ -124,6 +141,37 @@ class WebHost(
         if (url.isBlank()) return
         val web = create(tabId)
         web.loadUrl(url)
+    }
+
+    /** 后台标签：先挂进 stash 再加载，避免没父页的 WebView 被节流。 */
+    fun loadHidden(tabId: String, url: String) {
+        val web = create(tabId)
+        if (web.parent == null) {
+            stash.addView(web, FrameLayout.LayoutParams(1, 1))
+        }
+        if (url.isNotBlank()) web.loadUrl(url)
+    }
+
+    /**
+     * blob: 地址交给页面自己读成 data URL，再通过桥落盘。
+     * WebView 的 DownloadListener 拿不到 blob 的内容，只能这样绕。
+     */
+    fun captureBlob(tabId: String, url: String, name: String, mime: String) {
+        val script = """
+            (function(){
+              try {
+                fetch(${jsString(url)}).then(function(r){ return r.blob(); }).then(function(b){
+                  var fr = new FileReader();
+                  fr.onload = function(){
+                    var d = String(fr.result || '');
+                    try { kushan.download(${jsString(name)}, ${jsString(mime)}, d); } catch (e) {}
+                  };
+                  fr.readAsDataURL(b);
+                }).catch(function(){});
+              } catch (e) {}
+            })();
+        """.trimIndent()
+        eval(tabId, script) { }
     }
 
     fun reload(tabId: String) {
@@ -205,10 +253,12 @@ class WebHost(
 
         override fun onPageStarted(view: WebView, url: String, favicon: Bitmap?) {
             callbacks.onPageStarted(tabId, url)
+            view.evaluateJavascript(LONG_PRESS_JS, null)
         }
 
         override fun onPageFinished(view: WebView, url: String) {
             callbacks.onPageFinished(tabId, url, view.title ?: "")
+            view.evaluateJavascript(LONG_PRESS_JS, null)
             if (desktopMode) {
                 view.evaluateJavascript(WebConfig.desktopViewportScript(), null)
                 view.postDelayed({
@@ -261,6 +311,69 @@ class WebHost(
             request.deny()
             callbacks.onPermissionRequest(request.origin.toString())
         }
+    }
+
+    companion object {
+        const val BRIDGE_NAME = "kushan"
+
+        private fun jsString(value: String): String {
+            val escaped = value
+                .replace("\\", "\\\\")
+                .replace("'", "\\'")
+                .replace("\n", " ")
+                .replace("\r", " ")
+            return "'" + escaped + "'"
+        }
+
+        /**
+         * 长按检测：链接给菜单用，图片给「保存图片 / 分享图片」用。
+         * 页面自己的 contextmenu 一般没实现，这里统一接管并禁掉默认行为。
+         */
+        val LONG_PRESS_JS: String = """
+            (function(){
+              if (window.__kushanLongPress) return;
+              window.__kushanLongPress = 1;
+              var timer = null, sx = 0, sy = 0, node = null;
+              function pick(el){
+                var hops = 0;
+                while (el && el !== document.body && hops < 6) {
+                  var tag = el.tagName || '';
+                  if (tag === 'A' || tag === 'IMG') return el;
+                  el = el.parentElement; hops++;
+                }
+                return null;
+              }
+              function fire(t){
+                if (!t) return;
+                var url = t.tagName === 'A' ? (t.href || '') : '';
+                var img = '';
+                if (t.tagName === 'IMG') img = t.currentSrc || t.src || '';
+                else { var inner = t.querySelector && t.querySelector('img'); if (inner) img = inner.currentSrc || inner.src || ''; }
+                var text = (t.innerText || t.alt || '').slice(0, 160);
+                try { kushan.longPress(url, img, text); } catch (e) {}
+              }
+              document.addEventListener('touchstart', function(e){
+                if (e.touches.length !== 1) return;
+                node = pick(e.target);
+                if (!node) return;
+                sx = e.touches[0].clientX; sy = e.touches[0].clientY;
+                clearTimeout(timer);
+                timer = setTimeout(function(){ timer = null; fire(node); }, 500);
+              }, true);
+              document.addEventListener('touchmove', function(e){
+                if (!timer) return;
+                var x = e.touches[0].clientX, y = e.touches[0].clientY;
+                if (Math.abs(x - sx) > 12 || Math.abs(y - sy) > 12) { clearTimeout(timer); timer = null; }
+              }, true);
+              document.addEventListener('touchend', function(){ if (timer) { clearTimeout(timer); timer = null; } }, true);
+              document.addEventListener('contextmenu', function(e){
+                var t = pick(e.target);
+                if (!t) return;
+                e.preventDefault();
+                fire(t);
+              }, true);
+            })();
+        """.trimIndent()
     }
 
     /** 用于在 app 里判断某个 WebView 是否仍然可用。 */

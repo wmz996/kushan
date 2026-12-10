@@ -16,6 +16,7 @@ import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import androidx.appcompat.widget.SwitchCompat
 import com.google.android.material.bottomsheet.BottomSheetDialog
+import com.kushan.ai.Reader
 import com.kushan.ai.Sites
 import com.kushan.app.session.BrowserSession
 import com.kushan.core.model.CollectedReply
@@ -332,12 +333,101 @@ object Sheets {
         return container
     }
 
+    // ---------- 长按链接 / 图片 ----------
+
+    fun showLinkMenu(
+        activity: AppCompatActivity,
+        session: BrowserSession,
+        url: String,
+        imageUrl: String,
+        text: String
+    ) {
+        val ctx = activity
+        val content = content(ctx)
+        var dialog: BottomSheetDialog? = null
+        content.addView(titleView(ctx, if (imageUrl.isNotBlank()) "图片" else "链接"))
+        if (text.isNotBlank()) content.addView(hintView(ctx, text))
+        if (url.isNotBlank()) {
+            content.addView(row(ctx, "在当前窗格打开", Urls.host(url), Palette.accent) {
+                dialog?.dismiss()
+                session.loadInFocused(url)
+            })
+            content.addView(row(ctx, "在新窗格打开", "扩到 4 / 6 窗格", Palette.accent) {
+                dialog?.dismiss()
+                session.openInNewPane(url)
+            })
+            content.addView(row(ctx, "复制链接", url, null) {
+                dialog?.dismiss()
+                copyToClipboard(ctx, url, "链接已复制")
+            })
+            content.addView(row(ctx, "分享链接", "", null) {
+                dialog?.dismiss()
+                shareText(ctx, url)
+            })
+            content.addView(row(ctx, "下载链接", "http / data / blob 都支持", null) {
+                dialog?.dismiss()
+                session.downloadUrl(url)
+            })
+        }
+        if (imageUrl.isNotBlank()) {
+            content.addView(row(ctx, "保存图片", imageUrl.take(60), null) {
+                dialog?.dismiss()
+                session.downloadUrl(imageUrl, "image/*")
+            })
+            content.addView(row(ctx, "复制图片地址", "", null) {
+                dialog?.dismiss()
+                copyToClipboard(ctx, imageUrl, "图片地址已复制")
+            })
+        }
+        dialog = show(activity, ScrollView(ctx).apply { addView(content) })
+    }
+
+    // ---------- 阅读模式 ----------
+
+    fun showReader(activity: AppCompatActivity, article: Reader.Article) {
+        val ctx = activity
+        val content = content(ctx)
+        var dialog: BottomSheetDialog? = null
+        content.addView(titleView(ctx, article.title.ifBlank { "阅读模式" }))
+        content.addView(hintView(ctx, article.site.ifBlank { Urls.hostOrTitle(article.url) }))
+
+        val body = ctx.textView(article.text, 13f, Palette.text).apply {
+            setTextIsSelectable(true)
+            setLineSpacing(ctx.dp(6).toFloat(), 1.15f)
+            setPadding(0, ctx.dp(4), 0, ctx.dp(12))
+        }
+        val scroller = ScrollView(ctx).apply {
+            addView(body)
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                ctx.dp(420)
+            )
+        }
+        content.addView(scroller)
+
+        val actions = LinearLayout(ctx).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        actions.addView(ctx.pillButton("复制正文") {
+            copyToClipboard(ctx, article.text, "正文已复制")
+        })
+        actions.addView(ctx.pillButton("分享") {
+            shareText(ctx, article.text)
+        })
+        actions.addView(View(ctx), LinearLayout.LayoutParams(0, 1, 1f))
+        actions.addView(ctx.pillButton("关闭") { dialog?.dismiss() })
+        content.addView(actions)
+
+        dialog = show(activity, ScrollView(ctx).apply { isFillViewport = true; addView(content) })
+    }
+
     // ---------- 关于 ----------
 
     fun showAbout(activity: AppCompatActivity) {
         val ctx = activity
         val message = buildString {
-            append("枯山 1.0.0\n\n")
+            append("枯山 1.1.0\n\n")
             append("多窗格 AI 浏览器：一屏开多个 AI 网页，同一段指令一次广播，回复自动收回收集箱。\n\n")
             append("模块划分\n")
             append("· core 数据模型与存储\n")
@@ -348,7 +438,8 @@ object Sheets {
             append("边界\n")
             append("· 站点改版可能导致输入框/回复选择器失效，可在 ai 模块的适配表里单独修\n")
             append("· 未知站点的回复为近似抓取，会标注提示\n")
-            append("· 不含嗅探、阅读模式、翻译等旧功能")
+            append("· 阅读模式是启发式正文提取，复杂版式可能漏段落\n")
+            append("· blob 下载靠页面自己转 base64，超大文件（>48MB）会被拒")
         }
         AlertDialog.Builder(ctx)
             .setTitle("关于")

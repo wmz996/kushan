@@ -7,18 +7,21 @@ import android.util.TypedValue
 import android.view.Gravity
 import android.view.View
 import android.widget.LinearLayout
+import android.widget.ImageView
 import android.widget.TextView
 
 object Palette {
-    const val bg = 0xFF0F1113.toInt()
-    const val surface = 0xFF171A1D.toInt()
-    const val surface2 = 0xFF202529.toInt()
+    const val bg = 0xFF0B0D0F.toInt()
+    const val surface = 0xFF14171A.toInt()
+    const val surface2 = 0xFF1D2226.toInt()
     const val accent = 0xFF6FD3B6.toInt()
-    const val accentDim = 0xFF2E5F52.toInt()
-    const val text = 0xFFE8EDEA.toInt()
-    const val textDim = 0xFF8C9792.toInt()
-    const val line = 0xFF2A3034.toInt()
+    const val accentDim = 0xFF2C5D50.toInt()
+    const val accentSoft = 0xFF16302A.toInt()
+    const val text = 0xFFE9EEEC.toInt()
+    const val textDim = 0xFF8A958F.toInt()
+    const val line = 0xFF262C31.toInt()
     const val bad = 0xFFE0685F.toInt()
+    const val warn = 0xFFD8A657.toInt()
 }
 
 fun Context.dp(value: Int): Int =
@@ -79,4 +82,36 @@ fun Context.iconButton(glyph: String, sizeSp: Float = 18f, onClick: () -> Unit):
         isFocusable = true
         setOnClickListener { onClick() }
         layoutParams = LinearLayout.LayoutParams(dp(36), dp(40))
+    }
+
+/** 矢量图标按钮：统一 40dp 点击区，图标本体 20dp。 */
+fun Context.iconView(res: Int, sizeDp: Int = 20, tint: Int = Palette.text): ImageView =
+    ImageView(this).apply {
+        setImageResource(res)
+        setColorFilter(tint)
+        scaleType = ImageView.ScaleType.FIT_CENTER
+        layoutParams = LinearLayout.LayoutParams(dp(sizeDp + 18), dp(sizeDp + 18))
+        setPadding(dp(9), dp(9), dp(9), dp(9))
+    }
+
+fun Context.toolButton(res: Int, tint: Int = Palette.text, onClick: () -> Unit): ImageView =
+    iconView(res, 20, tint).apply {
+        isClickable = true
+        isFocusable = true
+        setOnClickListener { onClick() }
+    }
+
+/** 小号图标按钮，用在标签条和窗格标题栏。 */
+fun Context.smallIcon(res: Int, sizeDp: Int = 16, tint: Int = Palette.textDim, onClick: (() -> Unit)? = null): ImageView =
+    ImageView(this).apply {
+        setImageResource(res)
+        setColorFilter(tint)
+        scaleType = ImageView.ScaleType.FIT_CENTER
+        layoutParams = LinearLayout.LayoutParams(dp(sizeDp + 16), dp(sizeDp + 16))
+        setPadding(dp(8), dp(8), dp(8), dp(8))
+        if (onClick != null) {
+            isClickable = true
+            isFocusable = true
+            setOnClickListener { onClick() }
+        }
     }

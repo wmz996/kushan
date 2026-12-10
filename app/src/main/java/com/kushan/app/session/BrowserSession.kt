@@ -1,11 +1,13 @@
 package com.kushan.app.session
 
 import android.app.Activity
+import android.content.Intent
 import android.net.Uri
 import android.os.Handler
 import android.os.Looper
 import android.webkit.ValueCallback
 import android.webkit.WebView
+import com.kushan.ai.Reader
 import com.kushan.ai.ReplyParser
 import com.kushan.ai.Scripts
 import com.kushan.ai.Sites
@@ -22,7 +24,9 @@ import com.kushan.workspace.WorkspaceState
 
 /**
  * 业务层：标签、窗格、广播发送、回传收取、会话恢复。
- * Activity 只负责把 View 挂上去和转发生命周期，不写业务。
+ *
+ * 标签和窗格是两套东西：标签可以有很多，窗格里只显示其中几个。
+ * 不在窗格里的标签照样活着（WebView 挂在隐藏层），点标签条就换进来。
  */
 class BrowserSession(private val activity: Activity) : WebHost.Callbacks {
 
@@ -33,6 +37,8 @@ class BrowserSession(private val activity: Activity) : WebHost.Callbacks {
         fun onProgress(progress: Int)
         fun onCollectCount(count: Int)
         fun onMessage(text: String)
+        fun onContextMenu(url: String, imageUrl: String, text: String)
+        fun onReader(article: Reader.Article)
     }
 
     val host = WebHost(activity, this)
@@ -67,13 +73,14 @@ class BrowserSession(private val activity: Activity) : WebHost.Callbacks {
     }
 
     private fun bootstrap() {
-        workspace.setLayout(LayoutMode.fromPanes(Prefs.layoutPanes.coerceIn(1, 4)))
+        workspace.setLayout(LayoutMode.fromPanes(Prefs.layoutPanes))
         val first = Sites.byId("chatgpt")?.homeUrl ?: "https://www.bing.com"
         openInPane(0, first)
         if (workspace.size() > 1) {
             openInPane(1, Sites.byId("gemini")?.homeUrl ?: "https://claude.ai/new")
         }
         notify { it.onPanesChanged() }
+        notify { it.onTabsChanged() }
     }
 
     private fun restore(snapshot: SessionStore.Snapshot) {
@@ -89,6 +96,7 @@ class BrowserSession(private val activity: Activity) : WebHost.Callbacks {
             if (Urls.isHttp(tab.url)) host.load(tab.id, tab.url)
         }
         notify { it.onPanesChanged() }
+        notify { it.onTabsChanged() }
     }
 
     fun save() {
@@ -121,19 +129,24 @@ class BrowserSession(private val activity: Activity) : WebHost.Callbacks {
 
     fun tab(tabId: String): Tab? = tabs[tabId]
 
+    fun tabCount(): Int = tabs.size
+
     @Synchronized
-    fun openTab(url: String, title: String = ""): Tab {
+    private fun createTab(url: String, title: String = ""): Tab {
         val tab = Tab(id = Ids.next("tab"), url = url, title = title)
         tabs[tab.id] = tab
         notify { it.onTabsChanged() }
         return tab
     }
 
+    fun openTab(url: String, title: String = ""): Tab = createTab(url, title)
+
     fun openInPane(paneIndex: Int, url: String) {
-        val tab = openTab(url)
+        val tab = createTab(url)
         workspace.assign(paneIndex, tab.id)
-        host.load(tab.id, url)
+        if (url.isNotBlank()) host.load(tab.id, url)
         notify { it.onPanesChanged() }
+        notify { it.onTabsChanged() }
         notifyAddress()
     }
 
@@ -141,27 +154,63 @@ class BrowserSession(private val activity: Activity) : WebHost.Callbacks {
         openInPane(workspace.focusedIndex, url)
     }
 
+    /**
+     * 单独打开：先看能不能扩一层窗格（2 → 4 → 6），
+     * 扩不动就在当前窗格里换掉，旧标签留在标签条上。
+     */
+    fun openInNewPane(url: String) {
+        val current = workspace.layout
+        val next = when (current) {
+            LayoutMode.ONE -> LayoutMode.TWO
+            LayoutMode.TWO -> LayoutMode.FOUR
+            LayoutMode.FOUR -> LayoutMode.SIX
+            LayoutMode.SIX -> LayoutMode.SIX
+        }
+        if (next != current) {
+            applyLayout(next)
+            val blank = workspace.panes().indexOfFirst { pane -> tabs[pane.tabId]?.url.isNullOrBlank() }
+            openInPane(if (blank >= 0) blank else workspace.focusedIndex, url)
+        } else {
+            openInFocusedPane(url)
+            notify { it.onMessage("窗格已满，已换到当前窗格；旧标签仍在标签条上") }
+        }
+    }
+
     fun selectTab(tabId: String) {
-        workspace.assign(workspace.focusedIndex, tabId)
-        val tab = tabs[tabId]
-        if (tab != null && Urls.isHttp(tab.url) && !host.has(tabId)) {
+        val tab = tabs[tabId] ?: return
+        val moved = workspace.show(tabId)
+        if (!host.has(tabId) && Urls.isHttp(tab.url)) {
             host.load(tabId, tab.url)
         }
-        workspace.focus(workspace.focusedIndex)
         notify { it.onPanesChanged() }
+        notify { it.onTabsChanged() }
         notifyAddress()
+        if (!moved) notify { it.onMessage("已定位到该标签所在的窗格") }
     }
 
     fun closeTab(tabId: String) {
         cancelJob(tabId)
+        val wasShown = workspace.isShown(tabId)
         tabs.remove(tabId)
         host.destroy(tabId)
-        val replacement = workspace.replaceTab(tabId)
-        if (replacement != null) {
-            tabs[replacement] = Tab(id = replacement, url = "", title = "")
+        baselines.remove(tabId)
+        lastSeen.remove(tabId)
+        lastCollected.remove(tabId)
+        if (wasShown) {
+            val paneIndex = workspace.focusedIndex
+            val keep = tabs.keys.firstOrNull { !workspace.isShown(it) }
+            if (keep != null) {
+                workspace.unload(tabId, keep)
+                if (!host.has(keep)) tabs[keep]?.let { if (Urls.isHttp(it.url)) host.load(keep, it.url) }
+            } else {
+                val fresh = createTab("")
+                workspace.unload(tabId, fresh.id)
+            }
+            workspace.focus(paneIndex.coerceIn(0, workspace.size() - 1))
         }
         notify { it.onTabsChanged() }
         notify { it.onPanesChanged() }
+        notifyAddress()
     }
 
     fun closeFocusedTab() {
@@ -170,21 +219,91 @@ class BrowserSession(private val activity: Activity) : WebHost.Callbacks {
     }
 
     fun newBlankTabInFocusedPane() {
-        val tab = openTab("")
-        workspace.assign(workspace.focusedIndex, tab.id)
-        notify { it.onPanesChanged() }
+        openInPane(workspace.focusedIndex, "")
+    }
+
+    fun copyLink() {
+        val url = currentUrl()
+        if (url.isBlank()) {
+            notify { it.onMessage("当前页没有可复制的链接") }
+            return
+        }
+        val clipboard = activity.getSystemService(android.content.ClipboardManager::class.java)
+        clipboard?.setPrimaryClip(android.content.ClipData.newPlainText("链接", url))
+        notify { it.onMessage("链接已复制") }
+    }
+
+    fun shareCurrent() {
+        val url = currentUrl()
+        if (url.isBlank()) {
+            notify { it.onMessage("当前页没有可分享的链接") }
+            return
+        }
+        val title = focusedTabId()?.let { host.currentTitle(it) }.orEmpty()
+        shareText(if (title.isBlank()) url else "$title\n$url")
+    }
+
+    /** 长按菜单里的下载入口：三种地址在 DownloadHelper 里分流。 */
+    fun downloadUrl(url: String, mime: String = "") {
+        if (url.isBlank()) {
+            notify { it.onMessage("这个目标没有可下载的地址") }
+            return
+        }
+        when {
+            url.startsWith("blob:") -> {
+                host.captureBlob(focusedTabId().orEmpty(), url, "", mime)
+                notify { it.onMessage("正在解析 blob 文件") }
+            }
+            url.startsWith("data:") -> {
+                val name = DownloadHelper.saveDataUrl(activity, "", mime, url)
+                notify { it.onMessage(if (name.isEmpty()) "下载失败" else "已保存到下载/Kushan：$name") }
+            }
+            else -> {
+                val name = DownloadHelper.enqueue(activity, url, "", "", mime)
+                notify { it.onMessage(if (name.isEmpty()) "下载失败" else "开始下载 $name") }
+            }
+        }
+    }
+
+    fun shareText(text: String) {
+        if (text.isBlank()) return
+        val send = Intent(Intent.ACTION_SEND).apply {
+            type = "text/plain"
+            putExtra(Intent.EXTRA_TEXT, text)
+        }
+        try {
+            activity.startActivity(Intent.createChooser(send, "分享到"))
+        } catch (e: Exception) {
+            notify { it.onMessage("没有可用的分享目标") }
+        }
     }
 
     // ---------- 布局 ----------
 
     fun setLayout(mode: LayoutMode) {
+        applyLayout(mode)
+        notify { it.onPanesChanged() }
+        notify { it.onTabsChanged() }
+        notifyAddress()
+    }
+
+    private fun applyLayout(mode: LayoutMode) {
         val dropped = workspace.setLayout(mode)
         dropped.forEach { tabId ->
+            // 窗格减少时标签不销毁，只是收进标签条
             if (tabs.containsKey(tabId) && host.has(tabId)) host.detach(tabId)
         }
         Prefs.layoutPanes = mode.panes
-        notify { it.onPanesChanged() }
-        notifyAddress()
+    }
+
+    fun growLayout(): LayoutMode {
+        val next = when (workspace.layout) {
+            LayoutMode.ONE -> LayoutMode.TWO
+            LayoutMode.TWO -> LayoutMode.FOUR
+            else -> LayoutMode.SIX
+        }
+        setLayout(next)
+        return next
     }
 
     fun focusPane(index: Int) {
@@ -194,6 +313,11 @@ class BrowserSession(private val activity: Activity) : WebHost.Callbacks {
     }
 
     fun focusedTabId(): String? = workspace.focusedPane()?.tabId
+
+    fun currentUrl(): String {
+        val tabId = focusedTabId() ?: return ""
+        return host.currentUrl(tabId).ifBlank { tabs[tabId]?.url.orEmpty() }
+    }
 
     // ---------- 导航 ----------
 
@@ -206,7 +330,9 @@ class BrowserSession(private val activity: Activity) : WebHost.Callbacks {
 
     fun loadInFocused(url: String) {
         val tabId = focusedTabId() ?: return
+        updateTab(tabId, url = url)
         host.load(tabId, url)
+        notify { it.onTabsChanged() }
     }
 
     fun reload() {
@@ -242,6 +368,25 @@ class BrowserSession(private val activity: Activity) : WebHost.Callbacks {
     fun clearCookies() {
         host.clearCookies()
         notify { it.onMessage("已清除 Cookie") }
+    }
+
+    // ---------- 阅读模式 ----------
+
+    fun openReader() {
+        val tabId = focusedTabId() ?: return
+        if (!Urls.isHttp(currentUrl())) {
+            notify { it.onMessage("先打开一个网页再用阅读模式") }
+            return
+        }
+        notify { it.onMessage("正在提取正文") }
+        host.eval(tabId, Reader.script()) { raw ->
+            val article = Reader.parse(raw)
+            if (!article.ok || article.text.length < 80) {
+                notify { it.onMessage("这个页面提取不到正文") }
+            } else {
+                notify { it.onReader(article) }
+            }
+        }
     }
 
     // ---------- 广播发送 ----------
@@ -299,7 +444,7 @@ class BrowserSession(private val activity: Activity) : WebHost.Callbacks {
         val task = Runnable { pollOnce(tabId, attempt) }
         jobs[tabId]?.let { handler.removeCallbacks(it) }
         jobs[tabId] = task
-        handler.postDelayed(task, if (attempt == 0) 1500L else 1500L)
+        handler.postDelayed(task, 1500L)
     }
 
     private fun pollOnce(tabId: String, attempt: Int) {
@@ -399,12 +544,14 @@ class BrowserSession(private val activity: Activity) : WebHost.Callbacks {
     override fun onPageStarted(tabId: String, url: String) {
         updateTab(tabId, url = url)
         if (isFocusedTab(tabId)) notify { it.onAddressChanged(url) }
+        notify { it.onTabsChanged() }
     }
 
     override fun onPageFinished(tabId: String, url: String, title: String) {
         updateTab(tabId, url = url, title = title)
         if (isFocusedTab(tabId)) notify { it.onAddressChanged(url) }
         notify { it.onPanesChanged() }
+        notify { it.onTabsChanged() }
     }
 
     override fun onProgress(tabId: String, progress: Int) {
@@ -416,11 +563,11 @@ class BrowserSession(private val activity: Activity) : WebHost.Callbacks {
         transport: WebView.WebViewTransport,
         message: android.os.Message
     ): Boolean {
-        val tab = openTab("")
+        val tab = createTab("")
         val web = host.create(tab.id)
         transport.webView = web
         message.sendToTarget()
-        notify { it.onMessage("新窗口已在后台打开，可在标签页里切换") }
+        notify { it.onMessage("新窗口已在标签条里，点一下即可切换") }
         return true
     }
 
@@ -430,8 +577,31 @@ class BrowserSession(private val activity: Activity) : WebHost.Callbacks {
         contentDisposition: String,
         mime: String
     ) {
-        val name = DownloadHelper.enqueue(activity, url, userAgent, contentDisposition, mime)
-        notify { it.onMessage(if (name.isEmpty()) "下载失败" else "开始下载 $name") }
+        when {
+            url.startsWith("blob:") -> {
+                host.captureBlob(workspace.focusedPane()?.tabId.orEmpty(), url, "", mime)
+                notify { it.onMessage("正在解析 blob 文件") }
+            }
+            url.startsWith("data:") -> {
+                val name = DownloadHelper.saveDataUrl(activity, "", mime, url)
+                notify { it.onMessage(if (name.isEmpty()) "下载失败" else "已保存到下载/Kushan：$name") }
+            }
+            else -> {
+                val name = DownloadHelper.enqueue(activity, url, userAgent, contentDisposition, mime)
+                notify { it.onMessage(if (name.isEmpty()) "下载失败" else "开始下载 $name") }
+            }
+        }
+    }
+
+    override fun onBridgeDownload(tabId: String, name: String, mime: String, dataUrl: String) {
+        val saved = DownloadHelper.saveDataUrl(activity, name, mime, dataUrl)
+        notify { it.onMessage(if (saved.isEmpty()) "文件保存失败" else "已保存到下载/Kushan：$saved") }
+    }
+
+    override fun onLongPress(tabId: String, url: String, imageUrl: String, text: String) {
+        if (url.isBlank() && imageUrl.isBlank()) return
+        if (!isFocusedTab(tabId)) workspace.show(tabId)
+        notify { it.onContextMenu(url, imageUrl, text) }
     }
 
     override fun onFileChooser(callback: ValueCallback<Array<Uri>>): Boolean =
