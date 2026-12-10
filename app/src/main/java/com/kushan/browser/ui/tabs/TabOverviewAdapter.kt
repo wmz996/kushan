@@ -93,9 +93,11 @@ class TabOverviewAdapter(
         if (fromItem.isPinned != toItem.isPinned) return false
         if (!onSwapTabs(fromItem.tab.id, toItem.tab.id)) return false
 
+        // The repository uses the same swap operation, so UI and persisted order stay identical.
         val moved = items.toMutableList()
-        val item = moved.removeAt(fromPosition)
-        moved.add(toPosition, item)
+        val item = moved[fromPosition]
+        moved[fromPosition] = moved[toPosition]
+        moved[toPosition] = item
         items = moved
         notifyItemMoved(fromPosition, toPosition)
         return true
