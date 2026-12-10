@@ -83,18 +83,6 @@ class SiteGeolocationPermissionCoordinator {
         runCatching { active.callback.invoke(active.originalOrigin, false, false) }
     }
 
-    fun cancel(tabId: Int, origin: String?) {
-        val active = pending ?: return
-        if (active.tabId != tabId) return
-        if (!origin.isNullOrBlank() &&
-            SiteOriginPolicy.normalizeSecureOrigin(origin) !=
-                SiteOriginPolicy.normalizeSecureOrigin(active.originalOrigin)
-        ) {
-            return
-        }
-        deny()
-    }
-
     fun cancelForTab(tabId: Int) {
         if (pending?.tabId == tabId) deny()
     }

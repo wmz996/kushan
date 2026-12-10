@@ -912,16 +912,14 @@ class BrowserActivity : AppCompatActivity() {
                 handleSiteGeolocationPermission(tab, origin, callback)
             }
 
-            override fun onGeolocationPermissionsHidePrompt(tab: Tab, origin: String?) {
-                siteGeolocationPermissionCoordinator.cancel(tab.id, origin)
-                if (pendingSiteGeolocationPermissionTabId == tab.id &&
-                    (origin.isNullOrBlank() || origin == pendingSiteGeolocationPermissionOrigin)
-                ) {
-                    pendingSiteGeolocationPermissionDialog?.dismiss()
-                    pendingSiteGeolocationPermissionDialog = null
-                    pendingSiteGeolocationPermissionTabId = null
-                    pendingSiteGeolocationPermissionOrigin = null
-                }
+            override fun onGeolocationPermissionsHidePrompt() {
+                // Android exposes no tab/origin parameter for this callback. The
+                // coordinator allows only one outstanding site prompt, so cancel it.
+                siteGeolocationPermissionCoordinator.deny()
+                pendingSiteGeolocationPermissionDialog?.dismiss()
+                pendingSiteGeolocationPermissionDialog = null
+                pendingSiteGeolocationPermissionTabId = null
+                pendingSiteGeolocationPermissionOrigin = null
             }
 
             override fun onPermissionRequestCanceled(tab: Tab, request: PermissionRequest) {

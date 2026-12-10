@@ -20,7 +20,7 @@ interface BrowserChromeCallbacks {
     fun onPermissionRequest(tab: Tab, request: PermissionRequest)
     fun onPermissionRequestCanceled(tab: Tab, request: PermissionRequest)
     fun onGeolocationPermissionsShowPrompt(tab: Tab, origin: String?, callback: GeolocationPermissions.Callback?)
-    fun onGeolocationPermissionsHidePrompt(tab: Tab, origin: String?)
+    fun onGeolocationPermissionsHidePrompt()
     fun onShowFileChooser(tab: Tab, callback: ValueCallback<Array<Uri>>?, params: WebChromeClient.FileChooserParams?): Boolean
 }
 
@@ -42,8 +42,8 @@ class BrowserWebChromeClient(
         origin: String?,
         callback: GeolocationPermissions.Callback?
     ) = callbacks.onGeolocationPermissionsShowPrompt(tab, origin, callback)
-    override fun onGeolocationPermissionsHidePrompt(origin: String?) =
-        callbacks.onGeolocationPermissionsHidePrompt(tab, origin)
+    override fun onGeolocationPermissionsHidePrompt() =
+        callbacks.onGeolocationPermissionsHidePrompt()
     override fun onShowFileChooser(view: WebView?, filePathCallback: ValueCallback<Array<Uri>>?, fileChooserParams: FileChooserParams?): Boolean =
         callbacks.onShowFileChooser(tab, filePathCallback, fileChooserParams)
 }
