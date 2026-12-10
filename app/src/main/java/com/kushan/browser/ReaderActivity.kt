@@ -41,7 +41,7 @@ class ReaderActivity : AppCompatActivity() {
         web.settings.textZoom = 100
         web.settings.builtInZoomControls = true
         web.settings.displayZoomControls = false
-        web.settings.loadWithOverviewMode = true
+        web.settings.loadWithOverviewMode = false
         web.settings.useWideViewPort = true
         web.webViewClient = object : WebViewClient() {
             override fun shouldOverrideUrlLoading(
