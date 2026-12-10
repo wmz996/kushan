@@ -236,52 +236,37 @@ class BrowserActivity : AppCompatActivity() {
     @SuppressLint("SetJavaScriptEnabled")
     private fun hook(tab: Tab) {
         val w = tab.web
-        w.webViewClient = BrowserWebViewClient(tab, object : BrowserPageCallbacks {
-            override fun onPageStarted(tab: Tab, url: String?) {
-                tab.url = url ?: tab.url
-                if (tab === current) {
-                    progress.visibility = View.VISIBLE
-                    progress.progress = 0
-                    if (!urlEdit.hasFocus()) urlEdit.setText(displayUrl(tab.url))
+        val pageCoordinator = BrowserPageCoordinator(
+            ui = object : BrowserPageUi {
+                override fun setLoading(progressValue: Int, visible: Boolean) {
+                    progress.progress = progressValue
+                    progress.visibility = if (visible) View.VISIBLE else View.GONE
                 }
-            }
 
-            override fun onPageFinished(tab: Tab, view: WebView, url: String?) {
-                tab.url = url ?: tab.url
-                tab.title = view.title ?: ""
-                if (tab === current) {
-                    progress.visibility = View.GONE
-                    if (!urlEdit.hasFocus()) urlEdit.setText(displayUrl(tab.url))
-                    if (desktop && !isAsset(tab.url)) Web.applyDesktop(view)
-                    Web.applyNight(view, Prefs.night)
-                    afterLoad(view, tab.url)
-                    updateNav()
+                override fun isAddressFocused(): Boolean = urlEdit.hasFocus()
+
+                override fun setAddress(value: String) {
+                    urlEdit.setText(value)
                 }
-                Bookmarks.pushHistory(this@BrowserActivity, tab.title, tab.url)
-                (tabList.adapter as? TabAdapter)?.notifyDataSetChanged()
-            }
 
-            override fun onPageCommitVisible(tab: Tab, view: WebView) {
-                if (desktop && !isAsset(tab.url)) Web.applyDesktop(view)
-            }
+                override fun updateNavigation() = this@BrowserActivity.updateNav()
 
-            override fun onMainFrameError(tab: Tab, errorCode: Int, description: CharSequence?) {
-                if (tab === current) {
-                    toast("网页加载失败：$errorCode ${description ?: ""}")
+                override fun refreshTabs() {
+                    (tabList.adapter as? TabAdapter)?.notifyDataSetChanged()
                 }
-            }
 
-            override fun onMainFrameHttpError(tab: Tab, statusCode: Int) {
-                if (tab === current) toast("网页返回 HTTP $statusCode")
-            }
-
-            override fun onSslError(tab: Tab) {
-                if (tab === current) toast("网站证书验证失败，已阻止连接")
-            }
-
-            override fun shouldOverrideUrl(url: String?): Boolean =
-                navigationController.shouldOverride(url)
-        })
+                override fun showMessage(message: String) = toast(message)
+            },
+            isCurrent = { candidate -> candidate === current },
+            desktopMode = { desktop },
+            nightMode = { Prefs.night },
+            displayUrl = ::displayUrl,
+            isAsset = ::isAsset,
+            afterLoad = ::afterLoad,
+            saveHistory = { title, url -> Bookmarks.pushHistory(this, title, url) },
+            shouldOverrideUrl = navigationController::shouldOverride
+        )
+        w.webViewClient = BrowserWebViewClient(tab, pageCoordinator)
 
         w.webChromeClient = BrowserWebChromeClient(tab, object : BrowserChromeCallbacks {
             override fun onCreateWindow(
