@@ -36,7 +36,8 @@ class FloatingWorkspaceView(
         val root: FrameLayout,
         val body: FrameLayout,
         val title: TextView,
-        val minimize: TextView
+        val minimize: TextView,
+        val resize: TextView
     )
 
     private val views = linkedMapOf<Long, WindowViews>()
@@ -205,7 +206,7 @@ class FloatingWorkspaceView(
             FrameLayout.LayoutParams(dp(30), dp(30), Gravity.BOTTOM or Gravity.END)
         )
 
-        val entry = WindowViews(root, body, title, minimize)
+        val entry = WindowViews(root, body, title, minimize, resize)
         title.setOnTouchListener(dragListener(window.id))
         resize.setOnTouchListener(resizeListener(window.id))
         minimize.setOnClickListener { toggleMinimized(window.id) }
@@ -335,6 +336,7 @@ class FloatingWorkspaceView(
         val entry = views[windowId] ?: return
         entry.minimize.text = if (window.minimized) "□" else "−"
         entry.body.visibility = if (window.minimized) View.GONE else View.VISIBLE
+        entry.resize.visibility = if (window.minimized) View.GONE else View.VISIBLE
         val params = (entry.root.layoutParams as? FrameLayout.LayoutParams)
             ?: FrameLayout.LayoutParams(window.width, window.height)
         params.width = window.width
