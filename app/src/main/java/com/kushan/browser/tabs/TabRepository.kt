@@ -14,8 +14,9 @@ class TabRepository {
     private val mutableTabs = mutableListOf<Tab>()
     private var nextId = 0
 
+    /** Return a snapshot so callers cannot mutate repository ordering. */
     val tabs: List<Tab>
-        get() = mutableTabs
+        get() = mutableTabs.toList()
 
     var current: Tab? = null
         private set
@@ -26,18 +27,19 @@ class TabRepository {
         return tab
     }
 
+    /** Selects the repository-owned instance matching this tab ID. */
     fun select(tab: Tab): Boolean {
-        if (!mutableTabs.contains(tab)) return false
-        current = tab
+        val canonical = mutableTabs.firstOrNull { it.id == tab.id } ?: return false
+        current = canonical
         return true
     }
 
     /** Removes a tab and returns its former index, or -1 if it was not present. */
     fun remove(tab: Tab): Int {
-        val index = mutableTabs.indexOf(tab)
+        val index = mutableTabs.indexOfFirst { it.id == tab.id }
         if (index < 0) return -1
-        mutableTabs.removeAt(index)
-        if (current === tab) current = null
+        val removed = mutableTabs.removeAt(index)
+        if (current?.id == removed.id) current = null
         return index
     }
 
@@ -50,6 +52,7 @@ class TabRepository {
     }
 
     fun restoreUrls(serialized: String, limit: Int = 8): List<String> {
+        if (limit <= 0) return emptyList()
         val result = mutableListOf<String>()
         try {
             val array = JSONArray(serialized)
