@@ -5,6 +5,10 @@ import com.kushan.browser.tabs.TabSessionController
 import com.kushan.browser.workspace.WorkspaceController
 import com.kushan.browser.ui.workspace.WorkspaceDialogs
 import com.kushan.browser.ui.workspace.FloatingWorkspaceView
+import com.kushan.browser.ui.tabs.TabOverviewAdapter
+import com.kushan.browser.ui.tabs.TabOverviewItem
+import com.kushan.browser.ui.tabs.TabOverviewFilter
+import com.kushan.browser.ui.tabs.TabThumbnailCache
 import com.kushan.browser.downloads.BrowserDownloadHandler
 import com.kushan.browser.files.FileChooserCoordinator
 import com.kushan.browser.navigation.IncomingShareHandler
@@ -25,7 +29,8 @@ import android.graphics.Color
 import android.net.Uri
 import android.os.Bundle
 import android.os.Message
-import android.view.LayoutInflater
+import android.text.Editable
+import android.text.TextWatcher
 import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
@@ -60,6 +65,9 @@ class BrowserActivity : AppCompatActivity() {
     private lateinit var progress: ProgressBar
     private lateinit var tabPanel: View
     private lateinit var tabList: RecyclerView
+    private lateinit var tabSearch: EditText
+    private lateinit var tabAdapter: TabOverviewAdapter
+    private val tabThumbnailCache = TabThumbnailCache()
     private lateinit var btnTabs: TextView
     private lateinit var btnDesktop: TextView
     private lateinit var btnMenu: TextView
@@ -98,6 +106,7 @@ class BrowserActivity : AppCompatActivity() {
         progress = findViewById(R.id.progress)
         tabPanel = findViewById(R.id.tab_panel)
         tabList = findViewById(R.id.tab_list)
+        tabSearch = findViewById(R.id.tab_search)
         btnTabs = findViewById(R.id.btn_tabs)
         btnDesktop = findViewById(R.id.btn_desktop)
         btnMenu = findViewById(R.id.btn_menu)
@@ -119,7 +128,21 @@ class BrowserActivity : AppCompatActivity() {
         )
 
         tabList.layoutManager = LinearLayoutManager(this)
-        tabList.adapter = TabAdapter()
+        tabAdapter = TabOverviewAdapter(
+            onSelect = { tab -> select(tab); hideTabs() },
+            onGroup = { tab -> workspaceDialogs.showTabGroupPicker(tab.id) },
+            onSplit = ::chooseSplitPartner,
+            onFloat = ::openFloating,
+            onClose = ::closeTab
+        )
+        tabList.adapter = tabAdapter
+        tabSearch.addTextChangedListener(object : TextWatcher {
+            override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) = Unit
+            override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {
+                refreshTabOverview()
+            }
+            override fun afterTextChanged(s: Editable?) = Unit
+        })
 
         findViewById<TextView>(R.id.btn_back).setOnClickListener { goBack() }
         findViewById<TextView>(R.id.btn_forward).setOnClickListener {
@@ -241,9 +264,56 @@ class BrowserActivity : AppCompatActivity() {
 
     private fun refreshTabs() {
         btnTabs.text = tabs.size.toString()
-        (tabList.adapter as? TabAdapter)?.notifyDataSetChanged()
+        refreshTabOverview()
         updateNav()
         saveTabs()
+    }
+
+    private fun refreshTabOverview() {
+        if (!::tabAdapter.isInitialized) return
+        val groupNames = tabs.mapNotNull { tab ->
+            workspaceController.groupForTab(tab.id)?.let { groupId ->
+                workspaceController.groups.firstOrNull { it.id == groupId }?.name?.let { tab.id to it }
+            }
+        }.toMap()
+        val filtered = TabOverviewFilter.apply(
+            tabs,
+            groupNames,
+            if (::tabSearch.isInitialized) tabSearch.text?.toString().orEmpty() else ""
+        )
+        tabAdapter.submitItems(
+            filtered.map { tab ->
+                TabOverviewItem(
+                    tab = tab,
+                    groupName = groupNames[tab.id],
+                    isCurrent = tab.id == current?.id,
+                    isFloating = workspaceController.floatingWindows.findByTab(tab.id) != null,
+                    thumbnail = tabThumbnailCache[tab.id]
+                )
+            }
+        )
+    }
+
+    /** Capture one missing thumbnail per UI turn so opening the overview stays responsive. */
+    private fun captureMissingTabThumbnails(index: Int = 0, snapshot: List<Tab> = tabs.toList()) {
+        if (tabPanel.visibility != View.VISIBLE || index >= snapshot.size) return
+        val tab = snapshot[index]
+        if (tabThumbnailCache[tab.id] != null) {
+            container.post { captureMissingTabThumbnails(index + 1, snapshot) }
+            return
+        }
+        val webView = runCatching { tab.web }.getOrNull()
+        if (webView == null) {
+            container.post { captureMissingTabThumbnails(index + 1, snapshot) }
+            return
+        }
+        webView.post {
+            if (tabs.any { it.id == tab.id } && tabThumbnailCache[tab.id] == null) {
+                tabThumbnailCache.capture(tab.id, webView)
+                refreshTabOverview()
+            }
+            container.post { captureMissingTabThumbnails(index + 1, snapshot) }
+        }
     }
 
     private fun updateNav() {
@@ -440,44 +510,6 @@ class BrowserActivity : AppCompatActivity() {
         tabPanel.visibility = View.GONE
     }
 
-    private inner class TabAdapter : RecyclerView.Adapter<TabAdapter.VH>() {
-        inner class VH(v: View) : RecyclerView.ViewHolder(v) {
-            val title: TextView = v.findViewById(R.id.tab_title)
-            val url: TextView = v.findViewById(R.id.tab_url)
-            val group: TextView = v.findViewById(R.id.tab_group)
-            val split: TextView = v.findViewById(R.id.tab_split)
-            val floating: TextView = v.findViewById(R.id.tab_float)
-            val close: TextView = v.findViewById(R.id.tab_close)
-        }
-
-        override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): VH =
-            VH(LayoutInflater.from(parent.context).inflate(R.layout.item_tab, parent, false))
-
-        override fun getItemCount(): Int = tabs.size
-
-        override fun onBindViewHolder(h: VH, position: Int) {
-            val t = tabs[position]
-            h.title.text = t.title.ifBlank { Util.host(t.url).ifBlank { "新标签页" } }
-            h.url.text = t.url
-            val groupName = workspaceController.groupForTab(t.id)?.let { groupId ->
-                workspaceController.groups.firstOrNull { it.id == groupId }?.name
-            }
-            h.group.text = groupName?.let { "▾ " + it } ?: "＋ 添加分组"
-            h.group.setOnClickListener {
-                workspaceDialogs.showTabGroupPicker(t.id)
-            }
-            h.title.setTextColor(
-                if (t === current) Color.parseColor("#6FD3B6") else Color.parseColor("#E8EDEA")
-            )
-            h.itemView.setOnClickListener {
-                select(t)
-                hideTabs()
-            }
-            h.split.setOnClickListener { chooseSplitPartner(t) }
-            h.floating.setOnClickListener { openFloating(t) }
-            h.close.setOnClickListener { closeTab(t) }
-        }
-    }
 
     // ---------------- WebView 钩子 ----------------
 
@@ -509,7 +541,13 @@ class BrowserActivity : AppCompatActivity() {
             nightMode = { Prefs.night },
             displayUrl = ::displayUrl,
             isAsset = ::isAsset,
-            afterLoad = ::afterLoad,
+            afterLoad = { view, url ->
+                afterLoad(view, url)
+                view.post {
+                    tabThumbnailCache.capture(tab.id, view)
+                    if (tabPanel.visibility == View.VISIBLE) refreshTabOverview()
+                }
+            },
             saveHistory = { title, url -> Bookmarks.pushHistory(this, title, url) },
             shouldOverrideUrl = navigationController::shouldOverride
         )
@@ -949,6 +987,7 @@ class BrowserActivity : AppCompatActivity() {
     override fun onDestroy() {
         saveTabs()
         floatingWorkspace.destroy()
+        tabThumbnailCache.clear()
         fileChooserCoordinator.cancelPending()
         tabSessions.destroy()
         super.onDestroy()
