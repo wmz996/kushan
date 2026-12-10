@@ -84,6 +84,7 @@ Credentials → Android Keystore
 - `SiteMediaPermissionPolicy`：纯逻辑验证媒体请求资源；只允许摄像头/麦克风，不接受未识别的 WebView 权限资源。
 - `SiteMediaPermissionCoordinator`：关联单个标签的 WebView PermissionRequest 与 Android 运行时权限结果；当前请求未完成时拒绝第二个并发请求，标签关闭或 Activity 销毁时撤销待处理请求。
 - `SiteGeolocationPermissionCoordinator`：为 WebChromeClient 地理位置请求提供独立站点确认和 Android 粗略/精确位置运行时授权；每次网站请求都不保留 origin 授权，不申请后台位置权限。
+- `SitePermissionPromptController`：统一持有网站权限提示 UI、媒体/位置请求互斥、Android 运行时权限启动回调、标签关闭/Activity 销毁清理；BrowserActivity 只注册系统权限 Launcher 并转交结果。
 - `WebViewFactory`：统一创建 WebView 并应用基础配置。
 - `WebViewHost`：按 tab ID 管理 WebView 实例，统一创建、挂载、移除和销毁。
 - `TabSessionController`：协调 TabRepository 与 WebViewHost，统一处理标签创建、选择、关闭、会话恢复，以及所有 WebView 随 Activity 进入后台时的暂停、返回前台时的恢复和整体销毁；不依赖 Activity 或具体界面。会话恢复最多读取 32 个标签元数据；进程重启后只立即创建当前标签的 WebView，其他后台标签延迟到用户选择或工作区需要显示时才创建，避免启动时批量重载全部 AI 网站。
