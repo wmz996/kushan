@@ -85,4 +85,35 @@ class FloatingWindowControllerTest {
         assertEquals(listOf(second.id), controller.all.map { it.id })
         assertFalse(controller.bringToFront(first.id))
     }
+    @Test
+    fun serializedWindowsRestoreOnlyForExistingUniqueTabs() {
+        val original = FloatingWindowController()
+        val first = original.create(1, viewport)!!
+        val second = original.create(2, viewport)!!
+        original.move(first.id, 140, 220, viewport)
+        original.minimize(second.id)
+
+        val restored = FloatingWindowController()
+        restored.restore(original.serialize(), setOf(1, 2, 3))
+
+        assertEquals(listOf(1, 2), restored.all.map { it.tabId })
+        assertEquals(140, restored.findByTab(1)?.x)
+        assertTrue(restored.findByTab(2)?.minimized == true)
+
+        val filtered = FloatingWindowController()
+        filtered.restore(original.serialize(), setOf(1))
+        assertEquals(listOf(1), filtered.all.map { it.tabId })
+    }
+
+    @Test
+    fun restoreMalformedWindowStateStartsEmpty() {
+        val controller = FloatingWindowController()
+        controller.create(1, viewport)
+
+        controller.restore("not-json", setOf(1))
+
+        assertTrue(controller.all.isEmpty())
+        assertEquals(1L, controller.create(2, viewport)?.id)
+    }
+
 }
