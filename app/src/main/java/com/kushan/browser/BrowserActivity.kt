@@ -313,11 +313,11 @@ class BrowserActivity : AppCompatActivity() {
         val secondaryId = ids[1]
         tabSessions.attachTo(primaryId, primaryPane)
         tabSessions.attachTo(secondaryId, secondaryPane)
-        primaryPane.setOnTouchListener { _, event ->
+        tabSessions.webView(primaryId).setOnTouchListener { _, event ->
             if (event.actionMasked == MotionEvent.ACTION_DOWN) focusSplitTab(primaryId)
             false
         }
-        secondaryPane.setOnTouchListener { _, event ->
+        tabSessions.webView(secondaryId).setOnTouchListener { _, event ->
             if (event.actionMasked == MotionEvent.ACTION_DOWN) focusSplitTab(secondaryId)
             false
         }
