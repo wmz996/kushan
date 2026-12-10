@@ -135,7 +135,8 @@ class BrowserActivity : AppCompatActivity() {
             onGroup = { tab -> workspaceDialogs.showTabGroupPicker(tab.id) },
             onSplit = ::chooseSplitPartner,
             onFloat = ::openFloating,
-            onClose = ::closeTab
+            onClose = ::closeTab,
+            displayUrl = ::displayUrl
         )
         tabList.adapter = tabAdapter
         tabSearch.addTextChangedListener(object : TextWatcher {
