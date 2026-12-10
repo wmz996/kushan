@@ -8,10 +8,10 @@ import android.webkit.WebView
  * Owns live WebView instances independently from tab metadata.
  * All attach/detach/destroy operations go through this class.
  */
-class WebViewHost {
+class WebViewHost(private val context: Context) {
     private val instances = linkedMapOf<Int, WebView>()
 
-    fun create(context: Context, tabId: Int, desktop: Boolean): WebView {
+    fun create(tabId: Int, desktop: Boolean): WebView {
         check(!instances.containsKey(tabId)) { "WebView already exists for tab $tabId" }
         return WebViewFactory.create(context, desktop).also { instances[tabId] = it }
     }
@@ -27,16 +27,15 @@ class WebViewHost {
         parent.addView(webView)
     }
 
-    fun destroy(parent: ViewGroup, tabId: Int) {
+    fun destroy(tabId: Int) {
         val webView = instances.remove(tabId) ?: return
         webView.stopLoading()
         (webView.parent as? ViewGroup)?.removeView(webView)
-        parent.removeView(webView)
         webView.destroy()
     }
 
-    fun destroyAll(parent: ViewGroup) {
-        instances.keys.toList().forEach { destroy(parent, it) }
+    fun destroyAll() {
+        instances.keys.toList().forEach { destroy(it) }
     }
 
     fun size(): Int = instances.size
