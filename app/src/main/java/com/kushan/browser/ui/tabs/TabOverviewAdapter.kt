@@ -48,6 +48,11 @@ class TabOverviewAdapter(
 
     override fun getItemCount(): Int = items.size
 
+    override fun onViewRecycled(holder: ViewHolder) {
+        holder.preview.setImageDrawable(null)
+        super.onViewRecycled(holder)
+    }
+
     override fun onBindViewHolder(holder: ViewHolder, position: Int) {
         val item = items[position]
         val tab = item.tab
