@@ -7,13 +7,16 @@ import org.json.JSONObject
 data class Tab(
     val id: Int,
     var title: String = "",
-    var url: String = ""
+    var url: String = "",
+    /** True when the live WebView was deliberately released to free memory. */
+    var isDiscarded: Boolean = false
 )
 
 data class TabSessionEntry(
     val id: Int,
     val title: String,
-    val url: String
+    val url: String,
+    val isDiscarded: Boolean = false
 )
 
 data class TabSessionSnapshot(
@@ -57,7 +60,7 @@ class TabRepository {
         return index
     }
 
-    /** Version 2 session format preserves IDs so workspace group references remain stable. */
+    /** Version 3 also persists whether a background WebView was deliberately released. */
     fun serializeSession(): String {
         val entries = JSONArray()
         mutableTabs.forEach { tab ->
@@ -67,17 +70,18 @@ class TabRepository {
                         .put("id", tab.id)
                         .put("title", tab.title)
                         .put("url", tab.url)
+                        .put("discarded", tab.isDiscarded)
                 )
             }
         }
         return JSONObject()
-            .put("version", 2)
+            .put("version", 3)
             .put("currentTabId", current?.id ?: -1)
             .put("tabs", entries)
             .toString()
     }
 
-    /** Reads version 2 sessions and migrates the legacy JSON array of URLs. */
+    /** Reads version 2/3 sessions and migrates the legacy JSON array of URLs. */
     fun parseSession(serialized: String, limit: Int = 8): TabSessionSnapshot {
         if (limit <= 0 || serialized.isBlank()) return TabSessionSnapshot(emptyList(), null)
         return try {
@@ -87,7 +91,8 @@ class TabRepository {
                 TabSessionSnapshot(entries, entries.firstOrNull()?.id)
             } else {
                 val root = JSONObject(serialized)
-                if (root.optInt("version", 0) != 2) {
+                val version = root.optInt("version", 0)
+                if (version !in 2..3) {
                     return TabSessionSnapshot(emptyList(), null)
                 }
                 val array = root.optJSONArray("tabs") ?: return TabSessionSnapshot(emptyList(), null)
@@ -103,7 +108,8 @@ class TabRepository {
                         TabSessionEntry(
                             id = id,
                             title = item.optString("title", ""),
-                            url = url
+                            url = url,
+                            isDiscarded = version >= 3 && item.optBoolean("discarded", false)
                         )
                     )
                 }
