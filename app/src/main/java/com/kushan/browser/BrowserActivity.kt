@@ -342,6 +342,7 @@ class BrowserActivity : AppCompatActivity() {
     }
 
     private fun closeTab(tab: Tab) {
+        if (!isAsset(tab.url)) RecentlyClosedTabs.add(this, tab.title, tab.url)
         tabSelectionController.removeTab(tab.id)
         sitePermissionPromptController.cancelForTab(tab.id)
         val wasCurrent = current === tab
@@ -978,6 +979,7 @@ class BrowserActivity : AppCompatActivity() {
         pop.menu.add(0, 14, 13, "整页缩放")
         pop.menu.add(0, 15, 14, "回到主页")
         pop.menu.add(0, 16, 15, "下载管理")
+        pop.menu.add(0, 17, 16, "恢复关闭的标签")
 
         pop.setOnMenuItemClickListener { item ->
             when (item.itemId) {
@@ -1003,10 +1005,30 @@ class BrowserActivity : AppCompatActivity() {
                 14 -> showPageZoom()
                 15 -> goHome()
                 16 -> startActivity(Intent(this, DownloadsActivity::class.java))
+                17 -> showRecentlyClosed()
             }
             true
         }
         pop.show()
+    }
+
+    private fun showRecentlyClosed() {
+        val closed = RecentlyClosedTabs.list(this)
+        if (closed.isEmpty()) {
+            toast("没有可恢复的标签")
+            return
+        }
+        val labels = closed.map { it.title + "\\n" + it.url }.toTypedArray()
+        AlertDialog.Builder(this)
+            .setTitle("最近关闭的标签")
+            .setItems(labels) { _, which ->
+                val item = closed.getOrNull(which) ?: return@setItems
+                RecentlyClosedTabs.remove(this, item.url)
+                newTab(item.url, true)
+                hideTabs()
+            }
+            .setNegativeButton("取消", null)
+            .show()
     }
 
     private fun addBookmarkToFolder(tab: Tab?) {
