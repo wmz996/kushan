@@ -19,11 +19,13 @@ import android.app.Activity
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Intent
+import android.content.res.Configuration
 import android.graphics.Color
 import android.net.Uri
 import android.os.Bundle
 import android.os.Message
 import android.view.LayoutInflater
+import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
 import android.view.inputmethod.EditorInfo
@@ -60,10 +62,13 @@ class BrowserActivity : AppCompatActivity() {
     private lateinit var btnTabs: TextView
     private lateinit var btnDesktop: TextView
     private lateinit var btnMenu: TextView
+    private lateinit var btnExitSplit: TextView
 
     private lateinit var tabSessions: TabSessionController
     private val workspaceController = WorkspaceController()
     private lateinit var workspaceDialogs: WorkspaceDialogs
+    private var splitRoot: LinearLayout? = null
+    private var renderedSplitIds: List<Int>? = null
     private var isRestoringSession = false
     private val tabs: List<Tab> get() = tabSessions.tabs
     private val current: Tab? get() = tabSessions.current
@@ -94,6 +99,7 @@ class BrowserActivity : AppCompatActivity() {
         btnTabs = findViewById(R.id.btn_tabs)
         btnDesktop = findViewById(R.id.btn_desktop)
         btnMenu = findViewById(R.id.btn_menu)
+        btnExitSplit = findViewById(R.id.btn_exit_split)
 
         tabList.layoutManager = LinearLayoutManager(this)
         tabList.adapter = TabAdapter()
@@ -110,6 +116,7 @@ class BrowserActivity : AppCompatActivity() {
         findViewById<TextView>(R.id.btn_close_tabs).setOnClickListener { hideTabs() }
         findViewById<TextView>(R.id.btn_new_tab).setOnClickListener { newTab(Prefs.HOME, select = true); hideTabs() }
         findViewById<TextView>(R.id.btn_manage_groups).setOnClickListener { workspaceDialogs.showGroupManager() }
+        btnExitSplit.setOnClickListener { exitSplitWorkspace() }
 
         urlEdit.setOnEditorActionListener { _, actionId, _ ->
             if (actionId == EditorInfo.IME_ACTION_GO || actionId == EditorInfo.IME_ACTION_DONE) {
@@ -142,19 +149,28 @@ class BrowserActivity : AppCompatActivity() {
         } else {
             workspaceController.clear()
         }
+        applyWorkspaceLayout()
         refreshTabs()
     }
 
     // ---------------- 标签 ----------------
 
     private fun newTab(url: String, select: Boolean = true): Tab {
+        if (workspaceController.mode == com.kushan.browser.workspace.WorkspaceMode.SPLIT) {
+            workspaceController.setMode(com.kushan.browser.workspace.WorkspaceMode.TABS)
+            clearSplitLayout()
+        }
         val tab = tabSessions.create(url, select)
         refreshTabs()
         return tab
     }
 
-    private fun select(tab: Tab) {
-        tabSessions.select(tab)
+    private fun select(tab: Tab, preserveSplit: Boolean = false) {
+        if (!preserveSplit && workspaceController.mode == com.kushan.browser.workspace.WorkspaceMode.SPLIT) {
+            workspaceController.setMode(com.kushan.browser.workspace.WorkspaceMode.TABS)
+            clearSplitLayout()
+        }
+        tabSessions.select(tab, preserveVisible = preserveSplit)
         urlEdit.setText(displayUrl(tab.url))
         urlEdit.clearFocus()
         updateNav()
@@ -165,6 +181,9 @@ class BrowserActivity : AppCompatActivity() {
         val wasCurrent = current === tab
         val selected = tabSessions.close(tab, Prefs.HOME)
         if (tabs.none { it.id == tab.id }) workspaceController.removeTab(tab.id)
+        if (workspaceController.mode != com.kushan.browser.workspace.WorkspaceMode.SPLIT && splitRoot != null) {
+            clearSplitLayout()
+        }
         if (wasCurrent && selected != null) select(selected)
         refreshTabs()
     }
@@ -212,6 +231,136 @@ class BrowserActivity : AppCompatActivity() {
         tabPanel.visibility = View.VISIBLE
     }
 
+    private fun chooseSplitPartner(primary: Tab) {
+        if (tabs.size < 2) {
+            toast("至少需要两个标签才能分屏")
+            return
+        }
+        workspaceDialogs.showSplitPartnerPicker(primary.id, tabs) { secondaryId ->
+            if (!workspaceController.activateSplit(primary.id, secondaryId)) {
+                toast("无法建立分屏")
+                return@showSplitPartnerPicker
+            }
+            tabs.firstOrNull { it.id == primary.id }?.let { tabSessions.select(it) }
+            showSplitWorkspace()
+            hideTabs()
+            refreshTabs()
+        }
+    }
+
+    private fun applyWorkspaceLayout() {
+        val splitIds = workspaceController.splitTabIds()
+        val splitIsValid = workspaceController.mode == com.kushan.browser.workspace.WorkspaceMode.SPLIT &&
+            splitIds.size == 2 && splitIds.all { id -> tabs.any { it.id == id } }
+        if (splitIsValid) {
+            showSplitWorkspace()
+        } else {
+            if (workspaceController.mode == com.kushan.browser.workspace.WorkspaceMode.SPLIT) {
+                workspaceController.setMode(com.kushan.browser.workspace.WorkspaceMode.TABS)
+            }
+            clearSplitLayout()
+            tabSessions.setVisibleTabs(current?.let { setOf(it.id) }.orEmpty())
+        }
+    }
+
+    private fun showSplitWorkspace() {
+        val ids = workspaceController.splitTabIds()
+        if (ids.size != 2 || ids.any { id -> tabs.none { it.id == id } }) {
+            workspaceController.setMode(com.kushan.browser.workspace.WorkspaceMode.TABS)
+            clearSplitLayout()
+            return
+        }
+
+        clearSplitLayout()
+        val active = tabs.firstOrNull { it.id == current?.id && it.id in ids }
+            ?: tabs.first { it.id == ids.first() }
+        tabSessions.select(active)
+
+        val split = LinearLayout(this).apply {
+            orientation = if (resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE) {
+                LinearLayout.HORIZONTAL
+            } else {
+                LinearLayout.VERTICAL
+            }
+        }
+        val primaryPane = FrameLayout(this)
+        val secondaryPane = FrameLayout(this)
+        val primaryParams: LinearLayout.LayoutParams
+        val secondaryParams: LinearLayout.LayoutParams
+        if (split.orientation == LinearLayout.HORIZONTAL) {
+            primaryParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f)
+            secondaryParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f)
+            primaryParams.marginEnd = dp(1)
+            secondaryParams.marginStart = dp(1)
+        } else {
+            primaryParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f)
+            secondaryParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f)
+            primaryParams.bottomMargin = dp(1)
+            secondaryParams.topMargin = dp(1)
+        }
+        split.addView(primaryPane, primaryParams)
+        split.addView(secondaryPane, secondaryParams)
+        split.setBackgroundColor(Color.parseColor("#2A3034"))
+        container.addView(
+            split,
+            FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.MATCH_PARENT
+            )
+        )
+
+        val primaryId = ids[0]
+        val secondaryId = ids[1]
+        tabSessions.attachTo(primaryId, primaryPane)
+        tabSessions.attachTo(secondaryId, secondaryPane)
+        primaryPane.setOnTouchListener { _, event ->
+            if (event.actionMasked == MotionEvent.ACTION_DOWN) focusSplitTab(primaryId)
+            false
+        }
+        secondaryPane.setOnTouchListener { _, event ->
+            if (event.actionMasked == MotionEvent.ACTION_DOWN) focusSplitTab(secondaryId)
+            false
+        }
+        tabSessions.setVisibleTabs(ids.toSet())
+        splitRoot = split
+        renderedSplitIds = ids
+        btnExitSplit.visibility = View.VISIBLE
+        current?.let { urlEdit.setText(displayUrl(it.url)) }
+        updateNav()
+    }
+
+    private fun focusSplitTab(tabId: Int) {
+        val tab = tabs.firstOrNull { it.id == tabId } ?: return
+        if (!tabSessions.select(tab, preserveVisible = true)) return
+        urlEdit.setText(displayUrl(tab.url))
+        updateNav()
+        (tabList.adapter as? TabAdapter)?.notifyDataSetChanged()
+    }
+
+    private fun exitSplitWorkspace() {
+        if (workspaceController.mode == com.kushan.browser.workspace.WorkspaceMode.SPLIT) {
+            workspaceController.setMode(com.kushan.browser.workspace.WorkspaceMode.TABS)
+        }
+        clearSplitLayout()
+        tabSessions.setVisibleTabs(current?.let { setOf(it.id) }.orEmpty())
+        refreshTabs()
+    }
+
+    private fun clearSplitLayout() {
+        val ids = renderedSplitIds.orEmpty()
+        ids.forEach { id ->
+            if (tabs.any { it.id == id }) tabSessions.attachTo(id, container)
+        }
+        splitRoot?.let { container.removeView(it) }
+        splitRoot = null
+        renderedSplitIds = null
+        btnExitSplit.visibility = View.GONE
+        tabSessions.setVisibleTabs(current?.let { setOf(it.id) }.orEmpty())
+    }
+
+    private fun dp(value: Int): Int =
+        (value * resources.displayMetrics.density).toInt()
+
     private fun hideTabs() {
         tabPanel.visibility = View.GONE
     }
@@ -221,6 +370,7 @@ class BrowserActivity : AppCompatActivity() {
             val title: TextView = v.findViewById(R.id.tab_title)
             val url: TextView = v.findViewById(R.id.tab_url)
             val group: TextView = v.findViewById(R.id.tab_group)
+            val split: TextView = v.findViewById(R.id.tab_split)
             val close: TextView = v.findViewById(R.id.tab_close)
         }
 
@@ -247,6 +397,7 @@ class BrowserActivity : AppCompatActivity() {
                 select(t)
                 hideTabs()
             }
+            h.split.setOnClickListener { chooseSplitPartner(t) }
             h.close.setOnClickListener { closeTab(t) }
         }
     }
@@ -680,6 +831,10 @@ class BrowserActivity : AppCompatActivity() {
     override fun onBackPressed() {
         if (tabPanel.visibility == View.VISIBLE) {
             hideTabs()
+            return
+        }
+        if (workspaceController.mode == com.kushan.browser.workspace.WorkspaceMode.SPLIT) {
+            exitSplitWorkspace()
             return
         }
         val t = current
