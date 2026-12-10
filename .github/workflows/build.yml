@@ -2,8 +2,10 @@ name: build-apk
 
 on:
   push:
-    branches: [ main ]
+    branches: [ main, 'work/**' ]
     tags: [ 'v*' ]
+  pull_request:
+    branches: [ main ]
   workflow_dispatch:
 
 permissions:
@@ -38,6 +40,7 @@ jobs:
           path: kushan.apk
 
       - name: Publish rolling release
+        if: github.ref == 'refs/heads/main'
         uses: softprops/action-gh-release@v2
         with:
           tag_name: latest

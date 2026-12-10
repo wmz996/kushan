@@ -8,6 +8,7 @@ import android.content.Intent
 import android.graphics.Color
 import android.net.Uri
 import android.os.Bundle
+import android.os.Message
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
@@ -16,6 +17,7 @@ import android.webkit.ValueCallback
 import android.webkit.WebChromeClient
 import android.webkit.WebResourceRequest
 import android.webkit.WebSettings
+import android.webkit.SslErrorHandler
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import android.widget.EditText
@@ -120,7 +122,7 @@ class BrowserActivity : AppCompatActivity() {
             }
         }
 
-        val startUrl = intent?.getStringExtra("url")
+        val startUrl = incomingUrl(intent)
         if (savedInstanceState == null) {
             restoreTabs(startUrl)
         } else {
@@ -286,6 +288,36 @@ class BrowserActivity : AppCompatActivity() {
                 if (view != null && desktop && !isAsset(tab.url)) Web.applyDesktop(view)
             }
 
+            override fun onReceivedError(
+                view: WebView?,
+                request: WebResourceRequest?,
+                error: android.webkit.WebResourceError?
+            ) {
+                if (request?.isForMainFrame == true && tab === current) {
+                    val detail = "网页加载失败：${error?.errorCode ?: "未知"} ${error?.description ?: ""}"
+                    toast(detail)
+                }
+            }
+
+            override fun onReceivedHttpError(
+                view: WebView?,
+                request: WebResourceRequest?,
+                errorResponse: android.webkit.WebResourceResponse?
+            ) {
+                if (request?.isForMainFrame == true && tab === current) {
+                    toast("网页返回 HTTP ${errorResponse?.statusCode ?: "错误"}")
+                }
+            }
+
+            override fun onReceivedSslError(
+                view: WebView?,
+                handler: SslErrorHandler?,
+                error: android.net.http.SslError?
+            ) {
+                handler?.cancel()
+                if (tab === current) toast("网站证书验证失败，已阻止连接")
+            }
+
             override fun shouldOverrideUrlLoading(
                 view: WebView?, request: WebResourceRequest?
             ): Boolean = intercept(request?.url?.toString())
@@ -296,6 +328,29 @@ class BrowserActivity : AppCompatActivity() {
         }
 
         w.webChromeClient = object : WebChromeClient() {
+            override fun onCreateWindow(
+                view: WebView?,
+                isDialog: Boolean,
+                isUserGesture: Boolean,
+                resultMsg: Message?
+            ): Boolean {
+                if (!isUserGesture || resultMsg == null) return false
+                val child = newTab("about:blank", select = true)
+                val transport = resultMsg.obj as? WebView.WebViewTransport ?: run {
+                    closeTab(child)
+                    return false
+                }
+                transport.webView = child.web
+                resultMsg.sendToTarget()
+                hideTabs()
+                return true
+            }
+
+            override fun onCloseWindow(window: WebView?) {
+                val child = tabs.firstOrNull { it.web === window } ?: return
+                closeTab(child)
+            }
+
             override fun onProgressChanged(view: WebView?, newProgress: Int) {
                 if (tab === current) {
                     progress.progress = newProgress
@@ -682,7 +737,28 @@ class BrowserActivity : AppCompatActivity() {
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
-        intent.getStringExtra("url")?.let { newTab(it, true) }
+        setIntent(intent)
+        incomingUrl(intent)?.let { newTab(it, true) }
+    }
+
+    /** Accept ACTION_VIEW links and URLs shared by other Android apps. */
+    private fun incomingUrl(source: Intent?): String? {
+        if (source == null) return null
+        source.getStringExtra("url")?.trim()?.takeIf { Util.isHttp(it) }?.let { return it }
+
+        if (Intent.ACTION_VIEW == source.action) {
+            source.dataString?.trim()?.takeIf { Util.isHttp(it) }?.let { return it }
+        }
+
+        if (Intent.ACTION_SEND == source.action) {
+            val shared = source.getCharSequenceExtra(Intent.EXTRA_TEXT)?.toString()?.trim().orEmpty()
+            val match = Regex("""https?://\S+""", RegexOption.IGNORE_CASE)
+                .find(shared)
+                ?.value
+                ?.trimEnd('.', ',', ';', ')', ']', '}', '，', '。', '；')
+            if (!match.isNullOrBlank() && Util.isHttp(match)) return match
+        }
+        return null
     }
 
     override fun onBackPressed() {
