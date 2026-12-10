@@ -32,7 +32,7 @@
 - 内置页面（首页，以及后续可能接入的 PWA 外壳）通过 `WebViewAssetLoader` 以 `https://appassets.androidplatform.net/assets/...` 提供，不再使用 `file:///android_asset`。首页 URL 在首次启动时自动迁移。
 - 因为不再需要 `file://`，WebView 统一设置 `allowFileAccess=false`、`allowContentAccess=false`、`setAllowFileAccessFromFileURLs(false)`、`setAllowUniversalAccessFromFileURLs(false)`；任何网页都无法通过 file/content 方案读到应用私有文件或用户文档。
 - `saveFormData=false`，并且关闭旧版 `savePassword`：登录框内容不会被枯山自己持久化，网站密码只存在于系统自动填充/密码管理器的管辖范围。
-- 下载在用户未指定 SAF 目录时写入应用私有目录（`Android/data/<pkg>/files/downloads`），其他应用与文件管理器不可见，卸载即清除；需要放到公共位置必须由用户显式授权一个 SAF 目录。
+- Android 10+ 未指定 SAF 目录时，下载通过 MediaStore 写入 `Download/Kushan`。应用只对自己创建的下载记录进行写入，不申请 `WRITE_EXTERNAL_STORAGE` 或全盘文件访问权限；下载完成后文件对用户和文件管理器可见。Android 9 及更早版本回退到应用私有目录。用户指定 SAF 目录时，只使用用户明确授权的目录 URI。
 - 已移除 `WRITE_EXTERNAL_STORAGE` 权限；写公共目录只经由用户授权的 SAF URI。
 - `largeHeap` 已开启，供多 WebView 并行使用；后台页面按策略释放并保留 URL/标题用于恢复，不承诺恢复正在生成的网页内容。
 
@@ -45,4 +45,4 @@
 5. 确认 SSL 错误仍然取消连接。
 6. 确认备份规则排除 `app_webview/` 和 `kushan_secrets.xml`。
 7. 确认 `WebSettings.allowFileAccess` 与 `allowContentAccess` 仍为 false，首页仍从 `appassets.androidplatform.net` 加载。
-8. 确认未选择保存目录时，下载文件落在应用私有目录，而不是公共 Downloads。
+8. Android 10+ 确认未选择保存目录时，下载文件落在 `Download/Kushan`，且没有申请全盘存储权限；Android 9 及更早版本确认回退到应用私有目录。
