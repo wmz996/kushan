@@ -54,25 +54,11 @@ class BrowserActivity : AppCompatActivity() {
     private val Tab.web: WebView get() = webViewHost.require(id)
     private var desktop = true
 
-    private var fileCb: ValueCallback<Array<Uri>>? = null
+    private val fileChooserCoordinator = FileChooserCoordinator()
     private val filePicker = registerForActivityResult(
         ActivityResultContracts.StartActivityForResult()
-    ) { res ->
-        val cb = fileCb
-        fileCb = null
-        if (cb == null) return@registerForActivityResult
-        if (res.resultCode != Activity.RESULT_OK || res.data == null) {
-            cb.onReceiveValue(null)
-            return@registerForActivityResult
-        }
-        val data = res.data!!
-        val clip = data.clipData
-        val uris: Array<Uri> = if (clip != null && clip.itemCount > 0) {
-            Array(clip.itemCount) { clip.getItemAt(it).uri }
-        } else {
-            arrayOf(data.data!!)
-        }
-        cb.onReceiveValue(uris)
+    ) { result ->
+        fileChooserCoordinator.onPickerResult(result.resultCode, result.data)
     }
 
     @SuppressLint("SetJavaScriptEnabled")
@@ -308,21 +294,13 @@ class BrowserActivity : AppCompatActivity() {
                 callback: ValueCallback<Array<Uri>>?,
                 params: WebChromeClient.FileChooserParams?
             ): Boolean {
-                fileCb?.onReceiveValue(null)
-                fileCb = callback
                 return try {
-                    val pickerIntent = Intent(Intent.ACTION_GET_CONTENT).apply {
-                        addCategory(Intent.CATEGORY_OPENABLE)
-                        type = "*/*"
-                        putExtra(
-                            Intent.EXTRA_ALLOW_MULTIPLE,
-                            params?.mode == WebChromeClient.FileChooserParams.MODE_OPEN_MULTIPLE
-                        )
-                    }
-                    filePicker.launch(Intent.createChooser(pickerIntent, "选择文件"))
+                    filePicker.launch(
+                        fileChooserCoordinator.createChooserIntent(callback, params)
+                    )
                     true
                 } catch (e: Exception) {
-                    fileCb = null
+                    fileChooserCoordinator.cancelPending()
                     false
                 }
             }
