@@ -189,4 +189,17 @@ class WorkspaceControllerTest {
         assertTrue(workspace.floatingWindows.all.isEmpty())
     }
 
+    @Test
+    fun versionThreeFloatingModeRequiresAtLeastOneRestorableWindow() {
+        val workspace = WorkspaceController()
+
+        workspace.restore(
+            """{"version":3,"mode":"FLOATING","groups":[],"floatingWindows":{"version":1,"windows":[]}}""",
+            setOf(1)
+        )
+
+        assertEquals(WorkspaceMode.TABS, workspace.mode)
+        assertTrue(workspace.floatingWindows.all.isEmpty())
+    }
+
 }
