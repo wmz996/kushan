@@ -19,7 +19,11 @@ data class FloatingWindow(
     val zOrder: Long
 )
 
-data class WindowViewport(val width: Int, val height: Int)
+data class WindowViewport(
+    val width: Int,
+    val height: Int,
+    val density: Float = 1f
+)
 
 class FloatingWindowController(
     private val minWidth: Int = 240,
@@ -34,13 +38,16 @@ class FloatingWindowController(
         get() = windows.sortedBy { it.zOrder }
 
     fun create(tabId: Int, viewport: WindowViewport): FloatingWindow? {
-        if (tabId < 0 || viewport.width < minWidth || viewport.height < minHeight) return null
+        val requiredWidth = minWidthFor(viewport)
+        val requiredHeight = minHeightFor(viewport)
+        if (tabId < 0 || viewport.width < requiredWidth || viewport.height < requiredHeight) return null
         if (windows.any { it.tabId == tabId }) return null
 
-        val width = (viewport.width * 0.82f).toInt().coerceIn(minWidth, viewport.width)
-        val height = (viewport.height * 0.62f).toInt().coerceIn(minHeight, viewport.height)
+        val width = (viewport.width * 0.82f).toInt().coerceIn(requiredWidth, viewport.width)
+        val height = (viewport.height * 0.62f).toInt().coerceIn(requiredHeight, viewport.height)
         val offset = (windows.size * 24).coerceAtMost(120)
-        val bounds = clampBounds(edgeMargin + offset, edgeMargin + offset, width, height, viewport)
+        val margin = edgeMarginFor(viewport)
+        val bounds = clampBounds(margin + offset, margin + offset, width, height, viewport)
         return FloatingWindow(
             id = nextId++,
             tabId = tabId,
@@ -69,6 +76,24 @@ class FloatingWindowController(
         update(windowId, viewport) { current ->
             val bounds = clampBounds(current.x, current.y, width, height, viewport)
             current.copy(x = bounds.x, y = bounds.y, width = bounds.width, height = bounds.height)
+        }
+
+    /** Snap to any nearby content edge; corners can snap on both axes. */
+    fun snapToEdges(windowId: Long, viewport: WindowViewport, thresholdPx: Int): Boolean =
+        update(windowId, viewport) { current ->
+            val maxX = (viewport.width - current.width).coerceAtLeast(0)
+            val maxY = (viewport.height - current.height).coerceAtLeast(0)
+            val x = when {
+                current.x <= thresholdPx -> 0
+                maxX - current.x <= thresholdPx -> maxX
+                else -> current.x
+            }
+            val y = when {
+                current.y <= thresholdPx -> 0
+                maxY - current.y <= thresholdPx -> maxY
+                else -> current.y
+            }
+            current.copy(x = x, y = y)
         }
 
     fun minimize(windowId: Long): Boolean =
@@ -153,7 +178,7 @@ class FloatingWindowController(
         viewport: WindowViewport,
         transform: (FloatingWindow) -> FloatingWindow
     ): Boolean {
-        if (viewport.width < minWidth || viewport.height < minHeight) return false
+        if (viewport.width < minWidthFor(viewport) || viewport.height < minHeightFor(viewport)) return false
         val index = windows.indexOfFirst { it.id == windowId }
         if (index < 0) return false
         windows[index] = transform(windows[index])
@@ -177,12 +202,21 @@ class FloatingWindowController(
         height: Int,
         viewport: WindowViewport
     ): Bounds {
-        val safeWidth = width.coerceIn(minWidth, viewport.width)
-        val safeHeight = height.coerceIn(minHeight, viewport.height)
+        val safeWidth = width.coerceIn(minWidthFor(viewport), viewport.width)
+        val safeHeight = height.coerceIn(minHeightFor(viewport), viewport.height)
         val maxX = (viewport.width - safeWidth).coerceAtLeast(0)
         val maxY = (viewport.height - safeHeight).coerceAtLeast(0)
         return Bounds(x.coerceIn(0, maxX), y.coerceIn(0, maxY), safeWidth, safeHeight)
     }
+
+    private fun minWidthFor(viewport: WindowViewport): Int =
+        maxOf(minWidth, (240f * viewport.density.coerceAtLeast(0.5f)).toInt())
+
+    private fun minHeightFor(viewport: WindowViewport): Int =
+        maxOf(minHeight, (180f * viewport.density.coerceAtLeast(0.5f)).toInt())
+
+    private fun edgeMarginFor(viewport: WindowViewport): Int =
+        maxOf(edgeMargin, (8f * viewport.density.coerceAtLeast(0.5f)).toInt())
 
     private data class Bounds(val x: Int, val y: Int, val width: Int, val height: Int)
 }
