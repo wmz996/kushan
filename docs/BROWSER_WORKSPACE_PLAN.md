@@ -80,4 +80,5 @@
 - PR #2：凭据加密、会话备份隔离、下载重定向保护。
 - 本分支：`Tab`、`TabRepository`、`TabSessionController` 已迁入 `tabs` package；`WebViewHost`、`WebViewFactory`、WebViewClient/WebChromeClient 适配器和页面状态协调已迁入 `web` package；分享解析和外部 Scheme 导航已迁入 `navigation` package；WebView 下载事件入口已迁入 `downloads` package；网页文件选择协调器已迁入 `files` package。TabSessionController 协调标签元数据与 WebView 生命周期，WebViewHost 统一管理实例。应用切入后台时暂停全部 WebView，返回前台时恢复；前台切换标签不自动暂停后台 AI 页面。
 - 工作区第一层 UI 已接入：标签列表显示分组标记；可从单个标签选择所属分组或取消分组；可新建、重命名、删除分组；删除分组不会关闭网页。标签 ID、标题、网址、当前标签和工作区分组状态会跨重启保存，兼容旧版只保存网址的会话数据。
-- 卡片缩略图/ favicon、任务搜索、拖动排序、固定标签、批量操作、真正的并排 WebView 布局、可拖动缩放的浮动网页窗口、后台实例内存回收、动态资源发现、HLS、存储统计和 PWA 仍未实现。工作区的 SPLIT/FLOATING 目前只是状态枚举，不作为已可用的界面功能。
+- 双 WebView 分屏已在独立 PR #4 实现：从标签总览选择一个标签后，再选择另一个已打开标签；两个真实 WebView 被挂载到独立窗格中，同时可交互。竖屏上下分屏，横屏左右分屏；触摸窗格会切换当前操作标签。退出分屏、关闭分屏标签或新建标签时会重新挂回普通单页布局。分屏主、副标签 ID 会跨重启保存；如果对应标签已不存在则恢复为普通标签模式。
+- 卡片缩略图 / favicon、任务搜索、拖动排序、固定标签、批量操作、可拖动缩放的浮动网页窗口、最小化 / 吸附、后台实例内存回收、动态资源发现、HLS、存储统计和 PWA 仍未实现。FLOATING 目前仍只是状态枚举，不作为已可用的界面功能。

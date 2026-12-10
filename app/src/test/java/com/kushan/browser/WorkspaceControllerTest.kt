@@ -76,12 +76,13 @@ class WorkspaceControllerTest {
         original.assignTab(2, ai.id)
         original.assignTab(5, ai.id)
         original.assignTab(8, reading.id)
-        original.setMode(WorkspaceMode.SPLIT)
+        assertTrue(original.activateSplit(2, 8))
 
         val restored = WorkspaceController()
         restored.restore(original.serialize(), setOf(2, 8))
 
         assertEquals(WorkspaceMode.SPLIT, restored.mode)
+        assertEquals(listOf(2, 8), restored.splitTabIds())
         assertEquals(listOf(2), restored.tabsInGroup(ai.id))
         assertEquals(listOf(8), restored.tabsInGroup(reading.id))
         assertNull(restored.groupForTab(5))
@@ -104,6 +105,28 @@ class WorkspaceControllerTest {
         assertEquals(listOf(3), restored.tabsInGroup(3L))
         assertEquals(2L, restored.groupForTab(2))
         assertEquals(WorkspaceMode.FLOATING, restored.mode)
+    }
+
+    @Test
+    fun splitModeRequiresTwoDistinctExistingTabsWhenRestored() {
+        val invalidReference = """{
+            "version":2,
+            "mode":"SPLIT",
+            "splitPrimaryTabId":1,
+            "splitSecondaryTabId":99,
+            "groups":[]
+        }"""
+        val restored = WorkspaceController()
+        restored.restore(invalidReference, setOf(1, 2))
+
+        assertEquals(WorkspaceMode.TABS, restored.mode)
+        assertTrue(restored.splitTabIds().isEmpty())
+        assertFalse(restored.activateSplit(2, 2))
+        assertTrue(restored.activateSplit(1, 2))
+
+        restored.removeTab(2)
+        assertEquals(WorkspaceMode.TABS, restored.mode)
+        assertTrue(restored.splitTabIds().isEmpty())
     }
 
     @Test
