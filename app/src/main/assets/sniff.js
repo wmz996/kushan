@@ -135,31 +135,85 @@ function __ksn_reader() {
     var root = best || doc.body;
     if (!root) return JSON.stringify({ ok: false });
 
-    var all = root.querySelectorAll('*');
-    for (var n = 0; n < all.length; n++) {
-      var e = all[n];
-      var tag = e.tagName;
-      if (tag === 'SCRIPT' || tag === 'STYLE' || tag === 'NOSCRIPT') { e.remove(); n--; continue; }
-      var attrs = [];
-      for (var k = 0; k < e.attributes.length; k++) attrs.push(e.attributes[k].name);
-      for (var k2 = 0; k2 < attrs.length; k2++) {
-        var an = attrs[k2];
-        if (an === 'href' || an === 'src' || an === 'alt' || an === 'title' ||
-            an === 'colspan' || an === 'rowspan') continue;
-        e.removeAttribute(an);
+    // 旧的实现直接把容器 innerHTML 塞进阅读视图，遇到表格排版 / 多列 CSS 的站点，
+    // 正文就会缩在左边一列里。这里改成「按块拍平」：只保留段落级元素，按文档顺序
+    // 排成一列，既不会继承原站布局，也不会把导航、表格框带进来。
+    function __ksn_inline(el) {
+      var c = el.cloneNode(true);
+      // 块级元素嵌套说明这个节点其实是容器，交给它自己的子节点处理
+      if (c.querySelector('div,section,article,table,tr,td,th,ul,ol,form,p,h1,h2,h3,h4,h5,h6,li,blockquote,pre,figure')) {
+        return null;
       }
-      if (tag === 'IMG') {
-        var src = e.getAttribute('src') || '';
-        if (src && src.indexOf('data:') !== 0) e.setAttribute('src', __ksn_abs(src));
-        else e.remove();
+      var all = c.querySelectorAll('*');
+      for (var i = 0; i < all.length; i++) {
+        var e = all[i];
+        var keep = {};
+        if (e.tagName === 'IMG') {
+          var s = e.getAttribute('src') || '';
+          if (!s || s.indexOf('data:') === 0) { e.parentNode.removeChild(e); continue; }
+          keep.src = __ksn_abs(s);
+          keep.alt = e.getAttribute('alt') || '';
+        } else if (e.tagName === 'A') {
+          var h = e.getAttribute('href') || '';
+          if (h && h.indexOf('javascript:') !== 0) keep.href = __ksn_abs(h);
+          else { e.removeAttribute('href'); }
+        }
+        var names = [];
+        for (var k = 0; k < e.attributes.length; k++) names.push(e.attributes[k].name);
+        for (var j = 0; j < names.length; j++) e.removeAttribute(names[j]);
+        for (var key in keep) e.setAttribute(key, keep[key]);
       }
-      if (tag === 'A') {
-        var h = e.getAttribute('href') || '';
-        if (h) e.setAttribute('href', __ksn_abs(h));
-      }
+      return c.innerHTML.trim();
     }
 
-    var html = root.innerHTML || '';
+    var out = [];
+    var lastText = '';
+    var nodes = root.querySelectorAll('p,h1,h2,h3,h4,h5,h6,li,blockquote,pre,figcaption,img,div');
+    for (var n = 0; n < nodes.length; n++) {
+      var el = nodes[n];
+      var tag = el.tagName;
+
+      if (tag === 'IMG') {
+        var src0 = el.getAttribute('src') || '';
+        if (!src0 || src0.indexOf('data:') === 0) continue;
+        var w0 = el.naturalWidth || el.width || 0;
+        var h0 = el.naturalHeight || el.height || 0;
+        if (w0 && w0 < 160) continue;
+        if (h0 && h0 < 80) continue;
+        out.push('<img src="' + __ksn_abs(src0) + '" alt="' +
+                 (el.getAttribute('alt') || '').replace(/"/g, '&quot;') + '">');
+        continue;
+      }
+
+      var txt = (el.textContent || '').replace(/\s+/g, ' ').trim();
+      if (!txt) continue;
+      if (el.querySelector('p,div,section,article') && tag === 'DIV') continue;
+      if (tag === 'DIV') {
+        // 中文站点常用 div 冒充段落：只有纯文本 div 才当成段落
+        if (txt.length < 40) continue;
+        if (el.children.length > 3) continue;
+      }
+      if ((tag === 'P' || tag === 'LI') && txt.length < 12) continue;
+      if (txt === lastText) continue;
+      // 纯链接段落（导航、相关阅读）直接丢掉
+      var links = el.getElementsByTagName('a');
+      var linkLen = 0;
+      for (var a = 0; a < links.length; a++) linkLen += (links[a].textContent || '').length;
+      if (txt.length < 120 && linkLen > txt.length * 0.6) continue;
+
+      var html = __ksn_inline(el);
+      if (html == null) continue;
+      if (!html) continue;
+      lastText = txt;
+
+      if (tag === 'DIV') html = '<p>' + html + '</p>';
+      else if (tag === 'IMG') { /* 已处理 */ }
+      else html = '<' + tag.toLowerCase() + '>' + html + '</' + tag.toLowerCase() + '>';
+      out.push(html);
+      if (out.length > 400) break;
+    }
+
+    var html = out.join('\n');
     var text = __ksn_text(root);
     var title = (document.title || '').trim();
     var h1 = doc.querySelector('h1');

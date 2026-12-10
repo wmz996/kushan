@@ -117,6 +117,19 @@ class SettingsActivity : AppCompatActivity() {
                     build()
                 }.show()
         }
+        row("默认页面缩放", "${Prefs.zoom}% · 未单独设置的网站用这个") {
+            val opts = arrayOf("75%", "90%", "100%", "110%", "125%", "150%")
+            val vals = intArrayOf(75, 90, 100, 110, 125, 150)
+            AlertDialog.Builder(this)
+                .setItems(opts) { _, i ->
+                    Prefs.zoom = vals[i]
+                    build()
+                }.show()
+        }
+        row("兼容模式 UA", if (Prefs.compatUa) "已开启 · 手机版用真实 Chrome UA（无 wv 标识）" else "关闭 · 使用 WebView 原生 UA") {
+            Prefs.compatUa = !Prefs.compatUa
+            build()
+        }
         row(
             "允许 HTTPS 页面加载 HTTP 资源",
             if (Prefs.allowMixed) "已放宽 · 有中间人风险" else "默认禁止（更安全）"
@@ -141,7 +154,14 @@ class SettingsActivity : AppCompatActivity() {
         }
 
         label("嗅探与下载")
-        row("保存目录", if (Prefs.saveTree.isBlank()) "未选择 · 默认存到「下载/Kushan」" else "已指定") {
+        row(
+            "下载保存目录",
+            if (Prefs.saveTree.isBlank()) {
+                "未选择 · 存在应用私有目录（其他软件看不到，卸载会一起删）"
+            } else {
+                Prefs.saveTree
+            }
+        ) {
             pickDir.launch(null)
         }
         row("恢复默认下载目录", "清空已选目录") {
@@ -201,7 +221,7 @@ class SettingsActivity : AppCompatActivity() {
             Bookmarks.clearHistory(this)
             Toaster("已清除")
         }
-        row("版本", "0.1.0 · 枯山浏览器") {}
+        row("版本", "0.3.0 · 枯山浏览器") {}
     }
 
     private fun input(

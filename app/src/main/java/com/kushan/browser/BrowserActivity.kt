@@ -30,10 +30,14 @@ import android.app.Activity
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.content.res.Configuration
 import android.net.Uri
+import android.os.Build
 import android.os.Bundle
 import android.os.Message
+import android.provider.Settings
+import android.graphics.Bitmap
 import android.text.Editable
 import android.text.TextWatcher
 import android.view.View
@@ -49,12 +53,16 @@ import android.webkit.WebView
 import android.webkit.WebViewClient
 import android.widget.EditText
 import android.widget.FrameLayout
+import android.widget.LinearLayout
 import android.widget.ImageView
 import android.widget.PopupMenu
 import android.widget.ProgressBar
+import android.widget.SeekBar
 import android.widget.TextView
 import android.widget.Toast
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.core.content.ContextCompat
+import com.kushan.browser.overlay.OverlayBubbleService
 import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import androidx.recyclerview.widget.ItemTouchHelper
@@ -94,6 +102,10 @@ class BrowserActivity : AppCompatActivity() {
     private val current: Tab? get() = tabSessions.current
     private val Tab.web: WebView get() = tabSessions.webView(id)
     private var desktop = true
+    private var currentIcon: Bitmap? = null
+    private var lastFind: String = ""
+    /** 最近关闭的标签，供「重新打开」用，只在内存里，退出即清空 */
+    private val closedTabs = ArrayDeque<Pair<String, String>>()
 
     private val fileChooserCoordinator = FileChooserCoordinator()
     private val addressInputResolver = AddressInputResolver(
@@ -256,6 +268,7 @@ class BrowserActivity : AppCompatActivity() {
         findViewById<TextView>(R.id.btn_reload).setOnClickListener { reload() }
         btnTabs.setOnClickListener { showTabs() }
         btnDesktop.setOnClickListener { toggleDesktop() }
+        findViewById<TextView>(R.id.btn_home).setOnClickListener { goHome() }
         findViewById<TextView>(R.id.btn_sniff).setOnClickListener { doSniff() }
         findViewById<TextView>(R.id.btn_more).setOnClickListener { showMenu(anchorMore = true) }
         findViewById<TextView>(R.id.btn_close_tabs).setOnClickListener { hideTabs() }
@@ -341,6 +354,10 @@ class BrowserActivity : AppCompatActivity() {
     }
 
     private fun closeTab(tab: Tab) {
+        if (Util.isHttp(tab.url) && !com.kushan.browser.web.LocalAssets.isLocal(tab.url)) {
+            closedTabs.addLast(tab.title to tab.url)
+            while (closedTabs.size > 12) closedTabs.removeFirst()
+        }
         tabSelectionController.removeTab(tab.id)
         sitePermissionPromptController.cancelForTab(tab.id)
         val wasCurrent = current === tab
@@ -764,8 +781,9 @@ class BrowserActivity : AppCompatActivity() {
                 refreshTabOverview()
             }
 
-            override fun onReceivedIcon(tab: Tab, icon: android.graphics.Bitmap?) {
+            override fun onReceivedIcon(tab: Tab, icon: Bitmap?) {
                 if (tabs.any { it.id == tab.id } && tabFaviconCache.put(tab.id, icon)) {
+                    if (tab.id == current?.id) currentIcon = icon
                     refreshTabOverview()
                 }
             }
@@ -811,6 +829,24 @@ class BrowserActivity : AppCompatActivity() {
             }
         })
 
+        w.setOnLongClickListener { v ->
+            val hit = (v as? WebView)?.hitTestResult
+            when (hit?.type) {
+                WebView.HitTestResult.SRC_ANCHOR_TYPE,
+                WebView.HitTestResult.SRC_IMAGE_ANCHOR_TYPE -> {
+                    val link = hit.extra ?: return@setOnLongClickListener false
+                    showLinkMenu(link)
+                    true
+                }
+                WebView.HitTestResult.IMAGE_TYPE -> {
+                    val img = hit.extra ?: return@setOnLongClickListener false
+                    showImageMenu(img)
+                    true
+                }
+                else -> false
+            }
+        }
+
         BrowserDownloadHandler { url, name ->
             AlertDialog.Builder(this)
                 .setTitle("下载文件")
@@ -831,6 +867,12 @@ class BrowserActivity : AppCompatActivity() {
     }
 
     private fun afterLoad(view: WebView, url: String) {
+        // 每个站点自己的缩放要在页面加载完后重新注入，CSS 注入不会跨导航保留
+        try {
+            val pct = Prefs.zoomFor(Util.host(url))
+            if (pct != 100) Web.applyZoom(view, pct)
+        } catch (e: Exception) {
+        }
         if (url.startsWith(Prefs.HOME)) {
             val bg = Prefs.bgUri
             val js = StringBuilder()
@@ -888,6 +930,23 @@ class BrowserActivity : AppCompatActivity() {
         else if (!isAsset(t.url)) t.web.loadUrl(Prefs.HOME)
     }
 
+    private fun goHome() {
+        val t = current ?: run {
+            newTab(Prefs.HOME, true)
+            return
+        }
+        tabSessions.select(t)
+        t.web.loadUrl(Prefs.HOME)
+        urlEdit.setText("")
+        urlEdit.clearFocus()
+        updateNav()
+    }
+
+    private fun closeCurrent() {
+        val t = current ?: return
+        closeTab(t)
+    }
+
     private fun toggleDesktop() {
         desktop = !desktop
         Prefs.desktop = desktop
@@ -901,21 +960,30 @@ class BrowserActivity : AppCompatActivity() {
     // ---------------- 菜单 ----------------
 
     private fun showMenu(anchorMore: Boolean) {
-        val pop = PopupMenu(this, if (anchorMore) btnMenu else btnMenu)
+        val pop = PopupMenu(this, btnMenu)
         val t = current
         pop.menu.add(0, 1, 0, if (desktop) "切换到手机版" else "切换到桌面版")
         pop.menu.add(0, 2, 1, if (Prefs.night) "关闭夜间模式" else "夜间模式")
-        pop.menu.add(0, 3, 2, "资源嗅探")
-        pop.menu.add(0, 4, 3, "阅读模式")
-        pop.menu.add(0, 5, 4, "翻译此页")
-        pop.menu.add(0, 6, 5, "还原翻译")
+        pop.menu.add(0, 3, 2, "页面缩放")
+        pop.menu.add(0, 4, 3, "页内查找")
+        pop.menu.add(0, 5, 4, "回到主页")
+        pop.menu.add(0, 6, 5, "添加到桌面")
         pop.menu.add(0, 7, 6, "新建标签页")
         pop.menu.add(0, 8, 7, "收藏本页")
-        pop.menu.add(0, 9, 8, "加入首页快捷")
-        pop.menu.add(0, 10, 9, "复制链接")
-        pop.menu.add(0, 11, 10, "分享")
-        pop.menu.add(0, 12, 11, "书签 / 历史")
-        pop.menu.add(0, 13, 12, "设置")
+        pop.menu.add(0, 9, 8, "关闭当前标签")
+        pop.menu.add(0, 10, 9, "书签 / 历史")
+        val sub = pop.menu.addSubMenu(0, 20, 10, "工具")
+        sub.add(0, 11, 0, "资源嗅探")
+        sub.add(0, 12, 1, "阅读模式")
+        sub.add(0, 13, 2, "翻译此页")
+        sub.add(0, 14, 3, "还原翻译")
+        sub.add(0, 15, 4, "加入首页快捷")
+        pop.menu.add(0, 16, 11, "复制链接")
+        pop.menu.add(0, 17, 12, "分享")
+        pop.menu.add(0, 19, 13, "悬浮窗搜索")
+        pop.menu.add(0, 20, 14, "下载内容")
+        if (closedTabs.isNotEmpty()) pop.menu.add(0, 21, 15, "重新打开关闭的标签")
+        pop.menu.add(0, 18, 16, "设置")
 
         pop.setOnMenuItemClickListener { item ->
             when (item.itemId) {
@@ -924,25 +992,324 @@ class BrowserActivity : AppCompatActivity() {
                     Prefs.night = !Prefs.night
                     t?.web?.let { Web.applyNight(it, Prefs.night) }
                 }
-                3 -> doSniff()
-                4 -> doReader()
-                5 -> doTranslate()
-                6 -> doRestoreTranslate()
+                3 -> showZoom()
+                4 -> showFind()
+                5 -> goHome()
+                6 -> addToHome()
                 7 -> newTab(Prefs.HOME, true)
-                8 -> {
-                    val url = t?.url ?: ""
-                    if (Bookmarks.add(this, t?.title ?: "", url)) toast("已收藏")
-                    else toast("收藏失败或已存在")
-                }
-                9 -> addQuick()
-                10 -> copy(t?.url ?: "")
-                11 -> share(t?.url ?: "")
-                12 -> startActivity(Intent(this, BookmarksActivity::class.java))
-                13 -> startActivity(Intent(this, SettingsActivity::class.java))
+                8 -> bookmarkCurrent()
+                9 -> closeCurrent()
+                10 -> startActivity(Intent(this, BookmarksActivity::class.java))
+                11 -> doSniff()
+                12 -> doReader()
+                13 -> doTranslate()
+                14 -> doRestoreTranslate()
+                15 -> addQuick()
+                16 -> copy(t?.url ?: "")
+                17 -> share(t?.url ?: "")
+                18 -> startActivity(Intent(this, SettingsActivity::class.java))
+                19 -> toggleOverlay()
+                20 -> showDownloads()
+                21 -> reopenClosed()
             }
             true
         }
         pop.show()
+    }
+
+    // ---------------- 缩放 / 查找 / 收藏 / 桌面快捷方式 ----------------
+
+    private fun showZoom() {
+        val t = current ?: return
+        val host = Util.host(t.url)
+        val current = Prefs.zoomFor(host)
+        val sb = SeekBar(this)
+        sb.max = 15
+        sb.progress = ((current - 50) / 10).coerceIn(0, 15)
+        val label = TextView(this)
+        label.text = "$current%"
+        label.setTextColor(android.graphics.Color.parseColor("#E8EDEA"))
+        label.textSize = 14f
+        label.setPadding(Util.dp(this, 20f), Util.dp(this, 8f), Util.dp(this, 20f), 0)
+        val hint = TextView(this)
+        hint.text = if (host.isBlank()) "对所有网站生效" else "仅对 $host 生效"
+        hint.setTextColor(android.graphics.Color.parseColor("#6C7773"))
+        hint.textSize = 12f
+        hint.setPadding(Util.dp(this, 20f), Util.dp(this, 2f), Util.dp(this, 20f), 0)
+        sb.setPadding(Util.dp(this, 16f), Util.dp(this, 6f), Util.dp(this, 16f), 0)
+        sb.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+            override fun onProgressChanged(s: SeekBar?, progress: Int, fromUser: Boolean) {
+                label.text = "${50 + progress * 10}%"
+            }
+
+            override fun onStartTrackingTouch(s: SeekBar?) = Unit
+            override fun onStopTrackingTouch(s: SeekBar?) = Unit
+        })
+        val box = LinearLayout(this)
+        box.orientation = LinearLayout.VERTICAL
+        box.addView(label)
+        box.addView(hint)
+        box.addView(sb)
+        AlertDialog.Builder(this)
+            .setTitle("页面缩放")
+            .setView(box)
+            .setNegativeButton("取消", null)
+            .setNeutralButton("恢复 100%") { _, _ ->
+                Prefs.setZoomFor(host, 100)
+                Web.applyZoom(t.web, 100)
+                toast("已恢复 100%")
+            }
+            .setPositiveButton("应用") { _, _ ->
+                val pct = 50 + sb.progress * 10
+                Prefs.setZoomFor(host, pct)
+                Web.applyZoom(t.web, pct)
+                toast("缩放 $pct%")
+            }
+            .show()
+    }
+
+    private fun showFind() {
+        val t = current ?: return
+        val et = EditText(this)
+        et.hint = "要查找的文字"
+        et.setText(lastFind)
+        et.setTextColor(android.graphics.Color.parseColor("#E8EDEA"))
+        et.setPadding(Util.dp(this, 20f), Util.dp(this, 8f), Util.dp(this, 20f), Util.dp(this, 8f))
+        val wrap = LinearLayout(this)
+        wrap.setPadding(Util.dp(this, 8f), Util.dp(this, 6f), Util.dp(this, 8f), 0)
+        wrap.addView(et)
+        val dlg = AlertDialog.Builder(this)
+            .setTitle("页内查找")
+            .setView(wrap)
+            .setNegativeButton("关闭", null)
+            .setNeutralButton("上一个", null)
+            .setPositiveButton("下一个", null)
+            .create()
+        dlg.setOnShowListener {
+            dlg.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+                lastFind = et.text.toString()
+                findStep(t.web, lastFind, false)
+            }
+            dlg.getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener {
+                lastFind = et.text.toString()
+                findStep(t.web, lastFind, true)
+            }
+        }
+        dlg.show()
+    }
+
+    /** Blink 支持 window.find，够用且不用自己实现高亮 */
+    private fun findStep(w: WebView, q: String, back: Boolean) {
+        if (q.isBlank()) return
+        val js = "(function(){try{return window.find(" +
+                JSONObject.quote(q) + ",false," + back + ",true,false,true,false)?'1':'0';}catch(e){return '0';}})()"
+        Js.eval(w, js) { r ->
+            if (r == null || r != "1") toast("没有找到「$q」")
+        }
+    }
+
+    private fun bookmarkCurrent() {
+        val t = current ?: return
+        val url = t.url
+        if (!Util.isHttp(url) || com.kushan.browser.web.LocalAssets.isLocal(url)) {
+            toast("这个页面不能收藏")
+            return
+        }
+        val existing = Bookmarks.find(this, url)
+        if (existing != null) {
+            val where = if (existing.folder.isBlank()) "未分类" else existing.folder
+            AlertDialog.Builder(this)
+                .setTitle("已经收藏过了")
+                .setMessage("当前在「$where」")
+                .setNegativeButton("取消", null)
+                .setNeutralButton("取消收藏") { _, _ ->
+                    Bookmarks.remove(this, url)
+                    toast("已取消收藏")
+                }
+                .setPositiveButton("换个文件夹") { _, _ -> pickFolderFor(t.title, url) }
+                .show()
+            return
+        }
+        pickFolderFor(t.title, url)
+    }
+
+    private fun pickFolderFor(title: String, url: String) {
+        val folders = Bookmarks.folders(this)
+        val names = ArrayList<String>()
+        names.add("未分类（根目录）")
+        names.addAll(folders)
+        names.add("＋ 新建文件夹…")
+        AlertDialog.Builder(this)
+            .setTitle("收藏到")
+            .setItems(names.toTypedArray()) { _, i ->
+                when {
+                    i == 0 -> {
+                        if (Bookmarks.add(this, title, url, Bookmarks.ROOT)) toast("已收藏")
+                        else toast("收藏失败")
+                    }
+                    i == names.size - 1 -> {
+                        val et = EditText(this)
+                        et.hint = "文件夹名称"
+                        et.setTextColor(android.graphics.Color.parseColor("#E8EDEA"))
+                        AlertDialog.Builder(this)
+                            .setTitle("新建文件夹")
+                            .setView(et)
+                            .setNegativeButton("取消", null)
+                            .setPositiveButton("创建") { _, _ ->
+                                val name = et.text.toString().trim().replace("/", "-")
+                                if (name.isNotBlank()) {
+                                    Bookmarks.createFolder(this, name)
+                                    if (Bookmarks.add(this, title, url, name)) toast("已收藏到「$name」")
+                                    else toast("收藏失败")
+                                }
+                            }
+                            .show()
+                    }
+                    else -> {
+                        if (Bookmarks.add(this, title, url, names[i])) toast("已收藏到「${names[i]}」")
+                        else toast("收藏失败")
+                    }
+                }
+            }
+            .show()
+    }
+
+    private fun addToHome() {
+        val t = current ?: return
+        if (!Util.isHttp(t.url) || com.kushan.browser.web.LocalAssets.isLocal(t.url)) {
+            toast("内置页面不需要添加")
+            return
+        }
+        toast("正在读取站点信息…")
+        Pwa.probe(t.web) { info ->
+            if (info == null) {
+                toast("读不到这个页面")
+                return@probe
+            }
+            Pwa.install(this, info, currentIcon) { ok, msg ->
+                toast(msg)
+                if (!ok) return@install
+            }
+        }
+    }
+
+    // ---------------- 悬浮窗 / 下载记录 / 关闭的标签 ----------------
+
+    private fun toggleOverlay() {
+        if (OverlayBubbleService.running) {
+            stopService(Intent(this, OverlayBubbleService::class.java))
+            toast("悬浮窗已关闭")
+            return
+        }
+        if (!Settings.canDrawOverlays(this)) {
+            toast("先允许「显示在其他应用上层」，再回来点一次")
+            try {
+                startActivity(
+                    Intent(
+                        Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
+                        Uri.parse("package:$packageName")
+                    )
+                )
+            } catch (e: Exception) {
+            }
+            return
+        }
+        if (Build.VERSION.SDK_INT >= 33 &&
+            ContextCompat.checkSelfPermission(this, "android.permission.POST_NOTIFICATIONS") !=
+            PackageManager.PERMISSION_GRANTED
+        ) {
+            try {
+                requestPermissions(arrayOf("android.permission.POST_NOTIFICATIONS"), 901)
+            } catch (e: Exception) {
+            }
+        }
+        try {
+            ContextCompat.startForegroundService(
+                this,
+                Intent(this, OverlayBubbleService::class.java)
+                    .setAction(OverlayBubbleService.ACTION_START)
+            )
+            toast("悬浮球已开启，切到别的应用也能看到")
+        } catch (e: Exception) {
+            toast("启动失败：${e.message}")
+        }
+    }
+
+    private fun reopenClosed() {
+        val last = closedTabs.removeLastOrNull()
+        if (last == null) {
+            toast("没有可恢复的标签")
+            return
+        }
+        newTab(last.second, true)
+        if (last.first.isNotBlank()) current?.title = last.first
+        refreshTabs()
+    }
+
+    private fun showDownloads() {
+        val items = DownloadStore.list(this)
+        if (items.isEmpty()) {
+            toast("还没有下载记录")
+            return
+        }
+        val labels = items.map { r ->
+            val when_ = android.text.format.DateFormat.format("MM-dd HH:mm", r.time)
+            "${r.name}\n$when_ · ${r.where}"
+        }.toTypedArray()
+        AlertDialog.Builder(this)
+            .setTitle("下载内容")
+            .setItems(labels) { _, i -> openDownload(items[i]) }
+            .setNeutralButton("清空记录") { _, _ ->
+                DownloadStore.clear(this)
+                toast("已清空")
+            }
+            .setNegativeButton("关闭", null)
+            .show()
+    }
+
+    private fun openDownload(r: DownloadRecord) {
+        if (r.uri.isNotBlank()) {
+            try {
+                val intent = Intent(Intent.ACTION_VIEW).apply {
+                    setDataAndType(Uri.parse(r.uri), Util.mimeOf(r.name))
+                    addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
+                }
+                startActivity(intent)
+                return
+            } catch (e: Exception) {
+            }
+        }
+        val cm = getSystemService(CLIPBOARD_SERVICE) as ClipboardManager
+        cm.setPrimaryClip(ClipData.newPlainText("path", r.where + "/" + r.name))
+        toast("已复制文件路径，去文件管理器里粘贴定位")
+    }
+
+    private fun showLinkMenu(link: String) {
+        AlertDialog.Builder(this)
+            .setTitle(link.take(60))
+            .setItems(arrayOf("在新标签打开", "复制链接", "分享链接")) { _, i ->
+                when (i) {
+                    0 -> newTab(link, true)
+                    1 -> copy(link)
+                    2 -> share(link)
+                }
+            }
+            .show()
+    }
+
+    private fun showImageMenu(img: String) {
+        AlertDialog.Builder(this)
+            .setTitle(img.take(60))
+            .setItems(arrayOf("保存图片", "在新标签打开", "复制图片地址")) { _, i ->
+                when (i) {
+                    0 -> Downloader.download(this, img, Util.fileName(img, "jpg")) { saved ->
+                        if (saved == null) toast("保存失败") else toast("已保存 ${saved.name} → ${saved.where}")
+                    }
+                    1 -> newTab(img, true)
+                    2 -> copy(img)
+                }
+            }
+            .show()
     }
 
     private fun copy(s: String) {

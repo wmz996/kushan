@@ -124,4 +124,46 @@ object Prefs {
     var searchEngine: String
         get() = sp.getString("engine", "bing") ?: "bing"
         set(v) = edit { putString("engine", v) }
+
+    /** 全站默认页面缩放（百分比） */
+    var zoom: Int
+        get() = sp.getInt("zoom", 100)
+        set(v) = edit { putInt("zoom", v) }
+
+    /** 按域名记住的缩放，JSON: {"example.com":130} */
+    var siteZoom: String
+        get() = sp.getString("site_zoom", "") ?: ""
+        set(v) = edit { putString("site_zoom", v) }
+
+    fun zoomFor(host: String): Int {
+        if (host.isBlank()) return zoom
+        return try {
+            val o = org.json.JSONObject(siteZoom)
+            if (o.has(host)) o.optInt(host, zoom) else zoom
+        } catch (e: Exception) {
+            zoom
+        }
+    }
+
+    fun setZoomFor(host: String, value: Int) {
+        try {
+            val o = try {
+                org.json.JSONObject(siteZoom)
+            } catch (e: Exception) {
+                org.json.JSONObject()
+            }
+            if (host.isBlank()) {
+                zoom = value
+                return
+            }
+            if (value == zoom) o.remove(host) else o.put(host, value)
+            siteZoom = o.toString()
+        } catch (e: Exception) {
+        }
+    }
+
+    /** 兼容 UA：把 WebView 的 "; wv" 标识去掉，减少部分站点的「不安全浏览器」判定 */
+    var compatUa: Boolean
+        get() = sp.getBoolean("compat_ua", true)
+        set(v) = edit { putBoolean("compat_ua", v) }
 }

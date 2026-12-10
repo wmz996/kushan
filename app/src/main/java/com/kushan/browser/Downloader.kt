@@ -1,8 +1,12 @@
 package com.kushan.browser
 
+import android.content.ContentValues
 import android.content.Context
 import android.net.Uri
+import android.os.Build
+import android.os.Environment
 import android.provider.DocumentsContract
+import android.provider.MediaStore
 import android.webkit.CookieManager
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -107,7 +111,7 @@ object Downloader {
         }
     }
 
-    data class Saved(val name: String, val where: String)
+    data class Saved(val name: String, val where: String, val uri: String = "")
 
     /** 写文件：优先写进用户选过的保存目录，否则退回系统下载目录 */
     fun write(ctx: Context, rawName: String, mime: String, writer: (OutputStream) -> Unit): Saved? {
@@ -126,7 +130,12 @@ object Downloader {
                         val out = ctx.contentResolver.openOutputStream(doc)
                         if (out != null) {
                             out.use { writer(it) }
-                            return Saved(name, "所选目录")
+                            val saved = Saved(name, "所选目录", doc.toString())
+                            DownloadStore.add(
+                                ctx,
+                                DownloadRecord(name, saved.where, saved.uri, System.currentTimeMillis())
+                            )
+                            return saved
                         }
                     }
                 } catch (e: Exception) {
@@ -139,7 +148,14 @@ object Downloader {
                 }
             }
         }
-        // 没有选过目录时，落到应用自己的外部私有目录：
+        // 没选过目录时优先走系统「下载」目录（Android 10+ 用 MediaStore，不需要存储权限，
+        // 文件在文件管理器里可见，但写入权只给这一次插入的条目，沙箱并没有被整体打开）。
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            val saved = writeToMediaStore(ctx, rawName, mime, writer)
+            if (saved != null) return saved
+        }
+
+        // 更老的系统或 MediaStore 失败时，落到应用自己的外部私有目录：
         // 其他应用（以及文件管理器）看不到，卸载应用时随之清除。
         return try {
             val dir = File(ctx.getExternalFilesDir(null), "downloads")
@@ -153,10 +169,59 @@ object Downloader {
                 dir.mkdirs()
                 val f = File(dir, rawName)
                 FileOutputStream(f).use { writer(it) }
+                record(ctx, rawName, dir.absolutePath, "")
                 Saved(rawName, dir.absolutePath)
             } catch (e2: Exception) {
                 null
             }
+        }
+    }
+
+    private fun record(ctx: Context, name: String, where: String, uri: String) {
+        try {
+            DownloadStore.add(
+                ctx,
+                DownloadRecord(name, where, uri, System.currentTimeMillis())
+            )
+        } catch (e: Exception) {
+        }
+    }
+
+    private fun writeToMediaStore(
+        ctx: Context,
+        rawName: String,
+        mime: String,
+        writer: (OutputStream) -> Unit
+    ): Saved? {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) return null
+        val resolver = ctx.contentResolver
+        val values = ContentValues().apply {
+            put(MediaStore.MediaColumns.DISPLAY_NAME, rawName)
+            put(MediaStore.MediaColumns.MIME_TYPE, mime.ifBlank { "application/octet-stream" })
+            put(
+                MediaStore.MediaColumns.RELATIVE_PATH,
+                Environment.DIRECTORY_DOWNLOADS + "/Kushan"
+            )
+            put(MediaStore.MediaColumns.IS_PENDING, 1)
+        }
+        val uri = try {
+            resolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values)
+        } catch (e: Exception) {
+            null
+        } ?: return null
+        return try {
+            val out = resolver.openOutputStream(uri) ?: return null
+            out.use { writer(it) }
+            val done = ContentValues().apply { put(MediaStore.MediaColumns.IS_PENDING, 0) }
+            resolver.update(uri, done, null, null)
+            record(ctx, rawName, "下载/Kushan", uri.toString())
+            Saved(rawName, "下载/Kushan", uri.toString())
+        } catch (e: Exception) {
+            try {
+                resolver.delete(uri, null, null)
+            } catch (e2: Exception) {
+            }
+            null
         }
     }
 

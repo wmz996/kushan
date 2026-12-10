@@ -38,11 +38,13 @@ class ReaderActivity : AppCompatActivity() {
         web = findViewById(R.id.web)
         web.setBackgroundColor(0xFF0F1113.toInt())
         web.settings.javaScriptEnabled = false
-        web.settings.textZoom = 100
+        web.settings.textZoom = Prefs.textZoom
         web.settings.builtInZoomControls = true
         web.settings.displayZoomControls = false
-        web.settings.loadWithOverviewMode = true
-        web.settings.useWideViewPort = true
+        // 阅读视图自己控制排版：关掉「按桌面宽度缩放」，否则窄屏会把正文挤成左边一列
+        web.settings.loadWithOverviewMode = false
+        web.settings.useWideViewPort = false
+        web.settings.setSupportZoom(true)
         web.webViewClient = object : WebViewClient() {
             override fun shouldOverrideUrlLoading(
                 view: WebView?, request: WebResourceRequest?
@@ -64,9 +66,13 @@ class ReaderActivity : AppCompatActivity() {
     private fun buildHtml(p: ReaderPayload): String {
         val css = """
             :root{color-scheme:dark}
+            *{box-sizing:border-box}
+            html,body{width:100%}
             body{margin:0;padding:18px 18px 60px;background:#0F1113;color:#E8EDEA;
+              max-width:760px;
               font-family:-apple-system,"PingFang SC","Noto Sans SC",system-ui,sans-serif;
-              font-size:17px;line-height:1.9;-webkit-text-size-adjust:100%}
+              font-size:17px;line-height:1.9;-webkit-text-size-adjust:100%;
+              overflow-wrap:break-word;word-break:break-word}
             h1,h2,h3{line-height:1.4;margin:1.4em 0 .6em;color:#F3F7F5}
             h1{font-size:23px}
             h2{font-size:20px}
@@ -81,14 +87,16 @@ class ReaderActivity : AppCompatActivity() {
             code{background:#161A1D;padding:2px 5px;border-radius:5px;font-size:14px}
             ul,ol{padding-left:1.3em}
             li{margin:.35em 0}
-            table{width:100%;border-collapse:collapse;font-size:14px}
+            table{width:100%;border-collapse:collapse;font-size:14px;display:block;overflow-x:auto}
+            div,p,li,blockquote{max-width:100%}
+            iframe,video{max-width:100%}
             td,th{border:1px solid #2A3034;padding:6px}
             hr{border:none;border-top:1px solid #2A3034;margin:1.6em 0}
         """.trimIndent()
         return "<!doctype html><html><head><meta charset='utf-8'>" +
                 "<meta name='viewport' content='width=device-width,initial-scale=1'>" +
                 "<style>$css</style><title>${esc(p.title)}</title></head><body>" +
-                "<h1>${esc(p.title)}</h1>" + p.html + "</body></html>"
+                "<div class='wrap'>" + p.html + "</div></body></html>"
     }
 
     private fun esc(s: String): String = s

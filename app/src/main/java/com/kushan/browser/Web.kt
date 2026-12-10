@@ -16,6 +16,13 @@ object Web {
     const val UA_IPHONE =
         "Mozilla/5.0 (iPhone; CPU iPhone OS 17_4 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.4 Mobile/15E148 Safari/604.1"
 
+    /**
+     * 手机版用真实 Chrome for Android 的 UA。
+     * 关键点：不要带 WebView 的 "; wv"，否则 Google 登录、reCAPTCHA 会直接判定为不安全浏览器。
+     */
+    const val UA_ANDROID =
+        "Mozilla/5.0 (Linux; Android 14; Pixel 7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Mobile Safari/537.36"
+
     /** 桌面版布局宽度（CSS px）。1280 差不多是笔记本的一半，手机上能看到排版骨架 */
     const val DESKTOP_WIDTH = 1280
 
@@ -61,7 +68,8 @@ object Web {
         s.blockNetworkImage = false
         s.javaScriptCanOpenWindowsAutomatically = false
         s.setSupportMultipleWindows(true)
-        s.userAgentString = uaFor(desktop)
+        val ua = uaFor(desktop)
+        if (ua.isNotBlank()) s.userAgentString = ua
         try {
             s.forceDark = WebSettings.FORCE_DARK_OFF
         } catch (e: Throwable) {
@@ -74,8 +82,40 @@ object Web {
     }
 
     fun uaFor(desktop: Boolean): String {
-        if (desktop) return if (Prefs.ua.isNotBlank()) Prefs.ua else UA_DESKTOP
-        return if (Prefs.ua.isNotBlank()) Prefs.ua else UA_IPHONE
+        if (Prefs.ua.isNotBlank()) return Prefs.ua
+        if (!Prefs.compatUa) return ""
+        return if (desktop) UA_DESKTOP else UA_ANDROID
+    }
+
+    /**
+     * 页面缩放：用 CSS zoom 整体放大/缩小，配合 textZoom 让纯文字页面也有反应。
+     * 100% 时把注入的样式整段删掉，避免影响本来就有缩放脚本的站点。
+     */
+    fun applyZoom(w: WebView, pct: Int) {
+        val p = pct.coerceIn(50, 250)
+        try {
+            w.settings.textZoom = (Prefs.textZoom * p / 100).coerceIn(40, 400)
+        } catch (e: Throwable) {
+        }
+        val js = if (p == 100) """
+            (function(){
+              var e=document.getElementById('__ksn_zoom');
+              if(e&&e.parentNode) e.parentNode.removeChild(e);
+              var d=document.documentElement;
+              if(d){d.style.zoom='';}
+            })();
+        """.trimIndent() else """
+            (function(){
+              var r=${String.format(Locale.US, "%.3f", p / 100f)};
+              var d=document.documentElement;
+              if(d) d.style.zoom=String(r);
+              var id='__ksn_zoom';
+              var e=document.getElementById(id);
+              if(!e){e=document.createElement('style');e.id=id;(document.head||d).appendChild(e);}
+              e.textContent='img,video,canvas,iframe{max-width:100%!important;}';
+            })();
+        """.trimIndent()
+        w.evaluateJavascript(js, null)
     }
 
     /**
