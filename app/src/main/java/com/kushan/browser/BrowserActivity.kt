@@ -76,6 +76,10 @@ class BrowserActivity : AppCompatActivity() {
     private lateinit var btnDesktop: TextView
     private lateinit var btnMenu: TextView
     private lateinit var btnExitSplit: TextView
+    private lateinit var btnSelectTabs: TextView
+    private lateinit var btnCloseSelectedTabs: TextView
+    private var tabSelectionMode = false
+    private val selectedTabIds = linkedSetOf<Int>()
 
     private lateinit var tabSessions: TabSessionController
     private val workspaceController = WorkspaceController()
@@ -116,6 +120,8 @@ class BrowserActivity : AppCompatActivity() {
         btnDesktop = findViewById(R.id.btn_desktop)
         btnMenu = findViewById(R.id.btn_menu)
         btnExitSplit = findViewById(R.id.btn_exit_split)
+        btnSelectTabs = findViewById(R.id.btn_select_tabs)
+        btnCloseSelectedTabs = findViewById(R.id.btn_close_selected)
         floatingWorkspace = FloatingWorkspaceView(
             context = this,
             container = container,
@@ -145,6 +151,8 @@ class BrowserActivity : AppCompatActivity() {
             canReorder = { tabSearch.text.isNullOrBlank() },
             onStartDrag = { holder -> tabTouchHelper.startDrag(holder) },
             onDragFinished = ::refreshTabs,
+            onToggleSelection = ::toggleTabSelection,
+            isSelectionMode = { tabSelectionMode },
             displayUrl = ::displayUrl
         )
         tabList.adapter = tabAdapter
@@ -204,6 +212,8 @@ class BrowserActivity : AppCompatActivity() {
         findViewById<TextView>(R.id.btn_sniff).setOnClickListener { doSniff() }
         findViewById<TextView>(R.id.btn_more).setOnClickListener { showMenu(anchorMore = true) }
         findViewById<TextView>(R.id.btn_close_tabs).setOnClickListener { hideTabs() }
+        btnSelectTabs.setOnClickListener { setTabSelectionMode(!tabSelectionMode) }
+        btnCloseSelectedTabs.setOnClickListener { confirmCloseSelectedTabs() }
         findViewById<TextView>(R.id.btn_new_tab).setOnClickListener { newTab(Prefs.HOME, select = true); hideTabs() }
         findViewById<TextView>(R.id.btn_manage_groups).setOnClickListener { workspaceDialogs.showGroupManager() }
         btnExitSplit.setOnClickListener { exitSplitWorkspace() }
@@ -284,6 +294,7 @@ class BrowserActivity : AppCompatActivity() {
     }
 
     private fun closeTab(tab: Tab) {
+        selectedTabIds.remove(tab.id)
         val wasCurrent = current === tab
         val wasFloating = workspaceController.mode == com.kushan.browser.workspace.WorkspaceMode.FLOATING
         tabThumbnailCache.remove(tab.id)
@@ -351,6 +362,66 @@ class BrowserActivity : AppCompatActivity() {
         }
     }
 
+    private fun toggleTabSelection(tab: Tab) {
+        if (!tabSelectionMode || tabs.none { it.id == tab.id }) return
+        if (!selectedTabIds.add(tab.id)) selectedTabIds.remove(tab.id)
+        refreshTabOverview()
+        updateTabSelectionControls()
+    }
+
+    private fun setTabSelectionMode(enabled: Boolean) {
+        tabSelectionMode = enabled
+        if (!enabled) selectedTabIds.clear()
+        updateTabSelectionControls()
+        refreshTabOverview()
+    }
+
+    private fun updateTabSelectionControls() {
+        if (!::btnSelectTabs.isInitialized || !::btnCloseSelectedTabs.isInitialized) return
+        btnSelectTabs.text = if (tabSelectionMode) "取消" else "多选"
+        btnCloseSelectedTabs.visibility = if (tabSelectionMode) View.VISIBLE else View.GONE
+        btnCloseSelectedTabs.text = "关闭(${selectedTabIds.size})"
+        btnCloseSelectedTabs.isEnabled = selectedTabIds.isNotEmpty()
+        findViewById<TextView>(R.id.btn_manage_groups).visibility =
+            if (tabSelectionMode) View.GONE else View.VISIBLE
+        findViewById<TextView>(R.id.btn_new_tab).visibility =
+            if (tabSelectionMode) View.GONE else View.VISIBLE
+    }
+
+    private fun confirmCloseSelectedTabs() {
+        val selected = selectedTabIds.mapNotNull { id -> tabs.firstOrNull { it.id == id } }
+        if (selected.isEmpty()) {
+            toast("请先选择要关闭的标签")
+            updateTabSelectionControls()
+            return
+        }
+
+        val count = selected.size
+        AlertDialog.Builder(this)
+            .setTitle("关闭所选标签")
+            .setMessage(
+                "将关闭所选的 $count 个标签。网页内正在进行的 AI 生成、表单操作和其他页面任务会中断。" +
+                    "\n\n固定标签如果被选中，也会一并关闭。" +
+                    "\n\n至少保留一个标签；如果所选标签包含最后一个标签，它会重置为枯山首页。"
+            )
+            .setNegativeButton("取消", null)
+            .setPositiveButton("关闭所选") { _, _ ->
+                val targetIds = selected.map { it.id }
+                val activeId = current?.id
+                // Close background targets first and the active target last, so selection
+                // never accidentally switches to another tab that is about to be closed.
+                targetIds.filter { it != activeId }.forEach { id ->
+                    tabs.firstOrNull { it.id == id }?.let(::closeTab)
+                }
+                targetIds.filter { it == activeId }.forEach { id ->
+                    tabs.firstOrNull { it.id == id }?.let(::closeTab)
+                }
+                setTabSelectionMode(false)
+                refreshTabs()
+            }
+            .show()
+    }
+
     private fun openFloating(tab: Tab) {
         if (workspaceController.mode == com.kushan.browser.workspace.WorkspaceMode.SPLIT) {
             exitSplitWorkspace()
@@ -401,10 +472,13 @@ class BrowserActivity : AppCompatActivity() {
                     isFloating = workspaceController.floatingWindows.findByTab(tab.id) != null,
                     isDiscarded = tab.isDiscarded,
                     isPinned = tab.isPinned,
+                    isSelected = tab.id in selectedTabIds,
+                    selectionMode = tabSelectionMode,
                     thumbnail = tabThumbnailCache[tab.id]
                 )
             }
         )
+        updateTabSelectionControls()
         if (::tabEmpty.isInitialized) {
             val isEmpty = filtered.isEmpty()
             tabList.visibility = if (isEmpty) View.GONE else View.VISIBLE
@@ -664,6 +738,7 @@ class BrowserActivity : AppCompatActivity() {
         (value * resources.displayMetrics.density).toInt()
 
     private fun hideTabs() {
+        if (tabSelectionMode) setTabSelectionMode(false)
         tabPanel.visibility = View.GONE
     }
 
