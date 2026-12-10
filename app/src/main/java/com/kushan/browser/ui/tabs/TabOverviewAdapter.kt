@@ -34,6 +34,10 @@ class TabOverviewAdapter(
     private val onClose: (Tab) -> Unit,
     private val onRelease: (Tab) -> Unit,
     private val onTogglePin: (Tab) -> Unit,
+    private val onSwapTabs: (Int, Int) -> Boolean,
+    private val canReorder: () -> Boolean,
+    private val onStartDrag: (RecyclerView.ViewHolder) -> Unit,
+    private val onDragFinished: () -> Unit,
     private val displayUrl: (String) -> String = { it }
 ) : RecyclerView.Adapter<TabOverviewAdapter.ViewHolder>() {
 
@@ -78,6 +82,26 @@ class TabOverviewAdapter(
         )
 
     override fun getItemCount(): Int = items.size
+
+    /** Called by ItemTouchHelper; search-filtered lists are intentionally not reorderable. */
+    fun moveItem(fromPosition: Int, toPosition: Int): Boolean {
+        if (fromPosition !in items.indices || toPosition !in items.indices) return false
+        if (fromPosition == toPosition) return false
+
+        val fromItem = items[fromPosition]
+        val toItem = items[toPosition]
+        if (fromItem.isPinned != toItem.isPinned) return false
+        if (!onSwapTabs(fromItem.tab.id, toItem.tab.id)) return false
+
+        val moved = items.toMutableList()
+        val item = moved.removeAt(fromPosition)
+        moved.add(toPosition, item)
+        items = moved
+        notifyItemMoved(fromPosition, toPosition)
+        return true
+    }
+
+    fun finishDrag() = onDragFinished()
 
     fun tabsBetweenPositions(firstPosition: Int, lastPosition: Int): List<Tab> {
         if (items.isEmpty() || firstPosition < 0 || lastPosition < firstPosition) return emptyList()
@@ -128,6 +152,15 @@ class TabOverviewAdapter(
             holder.previewPlaceholder.visibility = View.VISIBLE
         }
 
+        holder.dragHandle.alpha = if (canReorder()) 1f else 0.35f
+        holder.dragHandle.setOnLongClickListener {
+            if (canReorder()) {
+                onStartDrag(holder)
+                true
+            } else {
+                false
+            }
+        }
         holder.itemView.setOnClickListener { onSelect(tab) }
         holder.group.setOnClickListener { onGroup(tab) }
         holder.split.setOnClickListener { onSplit(tab) }
@@ -156,6 +189,7 @@ class TabOverviewAdapter(
 
     class ViewHolder(view: View) : RecyclerView.ViewHolder(view) {
         val preview: ImageView = view.findViewById(R.id.tab_preview)
+        val dragHandle: TextView = view.findViewById(R.id.tab_drag_handle)
         val previewPlaceholder: TextView = view.findViewById(R.id.tab_preview_placeholder)
         val state: TextView = view.findViewById(R.id.tab_state)
         val title: TextView = view.findViewById(R.id.tab_title)

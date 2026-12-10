@@ -32,6 +32,19 @@
             android:textSize="18sp" />
 
         <TextView
+            android:id="@+id/tab_drag_handle"
+            android:layout_width="40dp"
+            android:layout_height="40dp"
+            android:layout_gravity="top|start"
+            android:layout_margin="8dp"
+            android:background="#D9202B30"
+            android:contentDescription="长按拖动排序"
+            android:gravity="center"
+            android:text="≡"
+            android:textColor="#FFFFFF"
+            android:textSize="22sp" />
+
+        <TextView
             android:id="@+id/tab_state"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
