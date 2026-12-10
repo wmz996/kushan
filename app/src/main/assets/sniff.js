@@ -159,8 +159,31 @@ function __ksn_reader() {
       }
     }
 
-    var html = root.innerHTML || '';
-    var text = __ksn_text(root);
+    // Rebuild the article from semantic blocks. This drops source-site grid,
+    // float and multi-column wrappers while preserving text, links and images.
+    var normalized = document.createElement('div');
+    var blockTags = {
+      P:1,H1:1,H2:1,H3:1,H4:1,H5:1,H6:1,UL:1,OL:1,LI:1,
+      BLOCKQUOTE:1,PRE:1,FIGURE:1,IMG:1,TABLE:1,HR:1,DL:1,DT:1,DD:1
+    };
+    function appendBlocks(parent, source) {
+      for (var child = source.firstChild; child; child = child.nextSibling) {
+        if (child.nodeType === 3) {
+          if ((child.nodeValue || '').trim()) parent.appendChild(doc.createTextNode(child.nodeValue));
+          continue;
+        }
+        if (child.nodeType !== 1) continue;
+        var tag = child.tagName;
+        if (blockTags[tag]) {
+          parent.appendChild(child.cloneNode(true));
+        } else {
+          appendBlocks(parent, child);
+        }
+      }
+    }
+    appendBlocks(normalized, root);
+    var html = normalized.innerHTML || '';
+    var text = __ksn_text(normalized);
     var title = (document.title || '').trim();
     var h1 = doc.querySelector('h1');
     if (h1 && (h1.textContent || '').trim().length > 6) title = (h1.textContent || '').trim();
