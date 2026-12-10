@@ -18,6 +18,7 @@ data class TabOverviewItem(
     val isCurrent: Boolean,
     val isSplitPane: Boolean,
     val isFloating: Boolean,
+    val isDiscarded: Boolean,
     val thumbnail: Bitmap?,
     val title: String = tab.title,
     val url: String = tab.url
@@ -30,6 +31,7 @@ class TabOverviewAdapter(
     private val onSplit: (Tab) -> Unit,
     private val onFloat: (Tab) -> Unit,
     private val onClose: (Tab) -> Unit,
+    private val onRelease: (Tab) -> Unit,
     private val displayUrl: (String) -> String = { it }
 ) : RecyclerView.Adapter<TabOverviewAdapter.ViewHolder>() {
 
@@ -57,6 +59,7 @@ class TabOverviewAdapter(
                     old.isCurrent == new.isCurrent &&
                     old.isSplitPane == new.isSplitPane &&
                     old.isFloating == new.isFloating &&
+                    old.isDiscarded == new.isDiscarded &&
                     old.thumbnail === new.thumbnail
             }
         })
@@ -100,6 +103,7 @@ class TabOverviewAdapter(
         }
         holder.group.text = item.groupName?.let { "▾ $it" } ?: "＋ 添加分组"
         holder.state.text = when {
+            item.isDiscarded -> "已释放"
             item.isCurrent && item.isFloating -> "当前 · 浮窗"
             item.isCurrent && item.isSplitPane -> "当前 · 分屏"
             item.isCurrent -> "当前"
@@ -124,6 +128,17 @@ class TabOverviewAdapter(
         holder.group.setOnClickListener { onGroup(tab) }
         holder.split.setOnClickListener { onSplit(tab) }
         holder.floating.setOnClickListener { onFloat(tab) }
+        holder.release.text = if (item.isDiscarded) "已释放" else "释放"
+        holder.release.isEnabled = !item.isDiscarded
+        holder.release.setTextColor(
+            if (item.isDiscarded) Color.rgb(126, 138, 139) else Color.rgb(111, 211, 182)
+        )
+        holder.release.visibility = if (
+            item.isDiscarded || (!item.isCurrent && !item.isSplitPane && !item.isFloating)
+        ) View.VISIBLE else View.GONE
+        holder.release.setOnClickListener {
+            if (!item.isDiscarded) onRelease(tab)
+        }
         holder.close.setOnClickListener { onClose(tab) }
     }
 
@@ -139,6 +154,7 @@ class TabOverviewAdapter(
         val group: TextView = view.findViewById(R.id.tab_group)
         val split: TextView = view.findViewById(R.id.tab_split)
         val floating: TextView = view.findViewById(R.id.tab_float)
+        val release: TextView = view.findViewById(R.id.tab_release)
         val close: TextView = view.findViewById(R.id.tab_close)
     }
 }
