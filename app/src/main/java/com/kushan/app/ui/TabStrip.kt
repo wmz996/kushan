@@ -54,7 +54,7 @@ class TabStrip(context: Context) : HorizontalScrollView(context) {
             else -> "新标签"
         }
         val container = LinearLayout(context).apply {
-            orientation = HORIZONTAL
+            orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
             background = context.roundBg(
                 when {
@@ -106,7 +106,7 @@ class TabStrip(context: Context) : HorizontalScrollView(context) {
 
     private fun plusChip(): LinearLayout =
         LinearLayout(context).apply {
-            orientation = HORIZONTAL
+            orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER
             background = context.roundBg(Palette.surface2, 9, Palette.line, 1)
             isClickable = true

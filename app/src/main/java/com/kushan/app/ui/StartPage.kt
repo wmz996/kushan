@@ -141,6 +141,6 @@ class StartPage(
     fun asScrollable(): ScrollView = ScrollView(context).apply {
         setBackgroundColor(Palette.bg)
         isFillViewport = true
-        addView(this@StartPage, ScrollView.LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT))
+        addView(this@StartPage, android.widget.FrameLayout.LayoutParams(android.widget.FrameLayout.LayoutParams.MATCH_PARENT, android.widget.FrameLayout.LayoutParams.WRAP_CONTENT))
     }
 }
