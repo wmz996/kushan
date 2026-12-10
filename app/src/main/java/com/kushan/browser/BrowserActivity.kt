@@ -607,13 +607,13 @@ class BrowserActivity : AppCompatActivity() {
     override fun onPause() {
         super.onPause()
         current?.let { Prefs.lastUrl = it.url }
-        tabSessions.pauseCurrent()
+        tabSessions.pauseAll()
         saveTabs()
     }
 
     override fun onResume() {
         super.onResume()
-        tabSessions.resumeCurrent()
+        tabSessions.resumeAll()
         if (desktop != Prefs.desktop) {
             desktop = Prefs.desktop
             current?.web?.let {
