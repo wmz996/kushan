@@ -3,6 +3,7 @@ package com.kushan.browser.web
 import com.kushan.browser.tabs.Tab
 
 import android.net.Uri
+import android.graphics.Bitmap
 import android.os.Message
 import android.webkit.ValueCallback
 import android.webkit.WebChromeClient
@@ -14,6 +15,7 @@ interface BrowserChromeCallbacks {
     fun onCloseWindow(window: WebView?)
     fun onProgressChanged(tab: Tab, progress: Int)
     fun onReceivedTitle(tab: Tab, title: String?)
+    fun onReceivedIcon(tab: Tab, icon: Bitmap?)
     fun onPermissionRequest(tab: Tab, request: PermissionRequest)
     fun onPermissionRequestCanceled(tab: Tab, request: PermissionRequest)
     fun onShowFileChooser(tab: Tab, callback: ValueCallback<Array<Uri>>?, params: WebChromeClient.FileChooserParams?): Boolean
@@ -28,6 +30,7 @@ class BrowserWebChromeClient(
     override fun onCloseWindow(window: WebView?) = callbacks.onCloseWindow(window)
     override fun onProgressChanged(view: WebView?, newProgress: Int) = callbacks.onProgressChanged(tab, newProgress)
     override fun onReceivedTitle(view: WebView?, title: String?) = callbacks.onReceivedTitle(tab, title)
+    override fun onReceivedIcon(view: WebView?, icon: Bitmap?) = callbacks.onReceivedIcon(tab, icon)
     override fun onPermissionRequest(request: PermissionRequest) =
         callbacks.onPermissionRequest(tab, request)
     override fun onPermissionRequestCanceled(request: PermissionRequest) =

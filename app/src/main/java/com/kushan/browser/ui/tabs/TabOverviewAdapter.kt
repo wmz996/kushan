@@ -22,6 +22,7 @@ data class TabOverviewItem(
     val isPinned: Boolean,
     val isSelected: Boolean,
     val selectionMode: Boolean,
+    val favicon: Bitmap?,
     val thumbnail: Bitmap?,
     val title: String = tab.title,
     val url: String = tab.url
@@ -73,6 +74,7 @@ class TabOverviewAdapter(
                     old.isPinned == new.isPinned &&
                     old.isSelected == new.isSelected &&
                     old.selectionMode == new.selectionMode &&
+                    old.favicon === new.favicon &&
                     old.thumbnail === new.thumbnail
             }
         })
@@ -121,6 +123,7 @@ class TabOverviewAdapter(
 
     override fun onViewRecycled(holder: ViewHolder) {
         holder.preview.setImageDrawable(null)
+        holder.favicon.setImageDrawable(null)
         super.onViewRecycled(holder)
     }
 
@@ -158,6 +161,14 @@ class TabOverviewAdapter(
             holder.preview.setImageDrawable(null)
             holder.previewPlaceholder.text = host.ifBlank { "网页预览" }
             holder.previewPlaceholder.visibility = View.VISIBLE
+        }
+
+        if (item.favicon != null && !item.favicon.isRecycled) {
+            holder.favicon.setImageBitmap(item.favicon)
+            holder.favicon.visibility = View.VISIBLE
+        } else {
+            holder.favicon.setImageDrawable(null)
+            holder.favicon.visibility = View.GONE
         }
 
         holder.selected.visibility = if (item.selectionMode && item.isSelected) View.VISIBLE else View.GONE
@@ -218,6 +229,7 @@ class TabOverviewAdapter(
         val previewPlaceholder: TextView = view.findViewById(R.id.tab_preview_placeholder)
         val state: TextView = view.findViewById(R.id.tab_state)
         val title: TextView = view.findViewById(R.id.tab_title)
+        val favicon: ImageView = view.findViewById(R.id.tab_favicon)
         val url: TextView = view.findViewById(R.id.tab_url)
         val group: TextView = view.findViewById(R.id.tab_group)
         val split: TextView = view.findViewById(R.id.tab_split)

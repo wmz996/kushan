@@ -11,6 +11,7 @@ import com.kushan.browser.ui.tabs.TabOverviewAdapter
 import com.kushan.browser.ui.tabs.TabOverviewItem
 import com.kushan.browser.ui.tabs.TabOverviewFilter
 import com.kushan.browser.ui.tabs.TabThumbnailCache
+import com.kushan.browser.ui.tabs.TabFaviconCache
 import com.kushan.browser.downloads.BrowserDownloadHandler
 import com.kushan.browser.files.FileChooserCoordinator
 import com.kushan.browser.navigation.IncomingShareHandler
@@ -76,6 +77,7 @@ class BrowserActivity : AppCompatActivity() {
     private lateinit var tabAdapter: TabOverviewAdapter
     private lateinit var tabTouchHelper: ItemTouchHelper
     private val tabThumbnailCache = TabThumbnailCache()
+    private val tabFaviconCache = TabFaviconCache()
     private lateinit var btnTabs: TextView
     private lateinit var btnDesktop: TextView
     private lateinit var btnMenu: TextView
@@ -324,6 +326,7 @@ class BrowserActivity : AppCompatActivity() {
         val wasCurrent = current === tab
         val wasFloating = workspaceController.mode == com.kushan.browser.workspace.WorkspaceMode.FLOATING
         tabThumbnailCache.remove(tab.id)
+        tabFaviconCache.remove(tab.id)
         floatingWorkspace.removeTab(tab.id)
         val selected = tabSessions.close(tab, Prefs.HOME)
         if (tabs.none { it.id == tab.id }) workspaceController.removeTab(tab.id)
@@ -500,6 +503,7 @@ class BrowserActivity : AppCompatActivity() {
                     isPinned = tab.isPinned,
                     isSelected = tab.id in tabSelectionController.selectedTabIds,
                     selectionMode = tabSelectionController.isActive,
+                    favicon = tabFaviconCache[tab.id],
                     thumbnail = tabThumbnailCache[tab.id]
                 )
             }
@@ -861,6 +865,12 @@ class BrowserActivity : AppCompatActivity() {
                 tab.title = title ?: ""
                 floatingWorkspace.refreshTitle(tab)
                 refreshTabOverview()
+            }
+
+            override fun onReceivedIcon(tab: Tab, icon: android.graphics.Bitmap?) {
+                if (tabs.any { it.id == tab.id } && tabFaviconCache.put(tab.id, icon)) {
+                    refreshTabOverview()
+                }
             }
 
             override fun onPermissionRequest(tab: Tab, request: PermissionRequest) {
@@ -1329,6 +1339,7 @@ class BrowserActivity : AppCompatActivity() {
         saveTabs()
         floatingWorkspace.destroy()
         tabThumbnailCache.clear()
+        tabFaviconCache.clear()
         fileChooserCoordinator.cancelPending()
         siteMediaPermissionCoordinator.deny()
         pendingSiteMediaPermissionDialog?.dismiss()
