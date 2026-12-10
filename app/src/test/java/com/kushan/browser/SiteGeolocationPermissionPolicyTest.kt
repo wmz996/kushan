@@ -30,7 +30,7 @@ class SiteGeolocationPermissionPolicyTest {
             ).isEmpty()
         )
         assertTrue(
-            SiteGeolocationPermissionPolicy.permissionsToRequest(emptySet()).containsAll(
+            SiteGeolocationPermissionPolicy.permissionsToRequest(emptySet()).toSet().containsAll(
                 listOf(
                     SiteGeolocationPermissionPolicy.PERMISSION_COARSE_LOCATION,
                     SiteGeolocationPermissionPolicy.PERMISSION_FINE_LOCATION
