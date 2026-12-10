@@ -236,6 +236,8 @@ class BrowserScreen(
             val cell = grid.cell(index) ?: return@forEachIndexed
             val attached = cell.content.getTag(com.kushan.browser.R.id.tag_pane_tab) as? String
             if (attached != pane.tabId) {
+                // 旧 WebView 挪进隐藏层保活，不能直接 removeAllViews 变成无父页
+                if (attached != null && attached != pane.tabId) session.host.detach(attached)
                 cell.content.removeAllViews()
                 session.host.attach(pane.tabId, cell.content)
                 cell.content.setTag(com.kushan.browser.R.id.tag_pane_tab, pane.tabId)
