@@ -297,20 +297,24 @@ class FloatingWorkspaceView(
         val window = state.all.firstOrNull { it.id == windowId } ?: return
         val tab = sessions.tabs.firstOrNull { it.id == window.tabId } ?: return
         sessions.select(tab, preserveVisible = true)
+        updateVisibleTabs()
         onFocused(tab)
-        onChanged()
         views[windowId]?.root?.bringToFront()
         renderAll()
+        onChanged()
     }
 
     private fun toggleMinimized(windowId: Long) {
         val window = state.all.firstOrNull { it.id == windowId } ?: return
+        // A restored/minimized window becomes the current browser tab, but all
+        // other non-minimized floating pages remain visible at the same time.
+        focus(windowId)
         if (window.minimized) {
             state.restore(windowId)
         } else {
             state.minimize(windowId)
         }
-        render(windowId)
+        renderAll()
         updateVisibleTabs()
         onChanged()
     }
