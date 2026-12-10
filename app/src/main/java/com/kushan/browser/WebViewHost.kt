@@ -34,6 +34,14 @@ class WebViewHost(private val context: Context) {
         webView.destroy()
     }
 
+    fun pauseAll() {
+        instances.values.forEach { it.onPause() }
+    }
+
+    fun resumeAll() {
+        instances.values.forEach { it.onResume() }
+    }
+
     fun destroyAll() {
         instances.keys.toList().forEach { destroy(it) }
     }
