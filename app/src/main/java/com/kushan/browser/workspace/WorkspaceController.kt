@@ -3,24 +3,19 @@ package com.kushan.browser.workspace
 import org.json.JSONArray
 import org.json.JSONObject
 
-/** Presentation modes that the workspace UI can render. */
 enum class WorkspaceMode {
     TABS,
     SPLIT,
     FLOATING
 }
 
-/** A named group of tab IDs. Tab objects and WebView instances remain owned elsewhere. */
 data class TabGroup(
     val id: Long,
     val name: String,
     val tabIds: List<Int>
 )
 
-/**
- * Owns workspace-only state: group membership and presentation mode.
- * It deliberately does not create, select, reorder, or destroy tabs/WebViews.
- */
+/** Owns workspace-only state and never creates or destroys WebView instances. */
 class WorkspaceController {
     private data class MutableGroup(
         val id: Long,
@@ -30,6 +25,8 @@ class WorkspaceController {
 
     private val mutableGroups = mutableListOf<MutableGroup>()
     private var nextGroupId = 1L
+    private var splitPrimaryTabId: Int? = null
+    private var splitSecondaryTabId: Int? = null
 
     val groups: List<TabGroup>
         get() = mutableGroups.map { group ->
@@ -40,8 +37,7 @@ class WorkspaceController {
         private set
 
     fun createGroup(name: String): TabGroup {
-        val normalized = normalizeName(name)
-        val group = MutableGroup(nextGroupId++, normalized)
+        val group = MutableGroup(nextGroupId++, normalizeName(name))
         mutableGroups.add(group)
         return TabGroup(group.id, group.name, emptyList())
     }
@@ -53,7 +49,6 @@ class WorkspaceController {
         return true
     }
 
-    /** Moves a tab into one group, removing any previous group membership. */
     fun assignTab(tabId: Int, groupId: Long): Boolean {
         if (tabId < 0) return false
         val target = mutableGroups.firstOrNull { it.id == groupId } ?: return false
@@ -70,6 +65,9 @@ class WorkspaceController {
 
     fun removeTab(tabId: Int) {
         mutableGroups.forEach { it.tabIds.remove(tabId) }
+        if (tabId == splitPrimaryTabId || tabId == splitSecondaryTabId) {
+            setMode(WorkspaceMode.TABS)
+        }
     }
 
     fun groupForTab(tabId: Int): Long? =
@@ -80,12 +78,29 @@ class WorkspaceController {
 
     fun setMode(mode: WorkspaceMode) {
         this.mode = mode
+        if (mode != WorkspaceMode.SPLIT) {
+            splitPrimaryTabId = null
+            splitSecondaryTabId = null
+        }
     }
+
+    fun activateSplit(primaryTabId: Int, secondaryTabId: Int): Boolean {
+        if (primaryTabId < 0 || secondaryTabId < 0 || primaryTabId == secondaryTabId) {
+            return false
+        }
+        splitPrimaryTabId = primaryTabId
+        splitSecondaryTabId = secondaryTabId
+        mode = WorkspaceMode.SPLIT
+        return true
+    }
+
+    fun splitTabIds(): List<Int> =
+        listOfNotNull(splitPrimaryTabId, splitSecondaryTabId)
 
     fun removeGroup(groupId: Long): Boolean =
         mutableGroups.removeAll { it.id == groupId }
 
-    /** JSON is small workspace metadata only; WebView contents are never serialized here. */
+    /** Small workspace metadata only; WebView contents are never serialized here. */
     fun serialize(): String {
         val groupArray = JSONArray()
         mutableGroups.forEach { group ->
@@ -99,29 +114,32 @@ class WorkspaceController {
             )
         }
         return JSONObject()
-            .put("version", 1)
+            .put("version", 2)
             .put("mode", mode.name)
+            .put("splitPrimaryTabId", splitPrimaryTabId ?: -1)
+            .put("splitSecondaryTabId", splitSecondaryTabId ?: -1)
             .put("groups", groupArray)
             .toString()
     }
 
     /**
-     * Restores only groups referencing currently restored tabs.
-     * Duplicate tab memberships are resolved by keeping the first valid group entry.
+     * Restores only groups and split panes referencing currently restored tabs.
+     * Version 1 is accepted, but a legacy SPLIT mode without pane IDs safely returns to TABS.
      */
     fun restore(serialized: String, validTabIds: Set<Int>) {
         clear()
-        if (serialized.isBlank() || validTabIds.isEmpty()) return
+        if (serialized.isBlank()) return
 
         try {
             val root = JSONObject(serialized)
-            if (root.optInt("version", 0) != 1) return
+            val version = root.optInt("version", 0)
+            if (version !in 1..2) return
 
-            mode = runCatching {
+            val requestedMode = runCatching {
                 WorkspaceMode.valueOf(root.optString("mode", WorkspaceMode.TABS.name))
             }.getOrDefault(WorkspaceMode.TABS)
 
-            val groupArray = root.optJSONArray("groups") ?: return
+            val groupArray = root.optJSONArray("groups") ?: JSONArray()
             val usedGroupIds = mutableSetOf<Long>()
             val assignedTabs = mutableSetOf<Int>()
             var maxGroupId = 0L
@@ -145,9 +163,21 @@ class WorkspaceController {
                     }
                 }
                 mutableGroups.add(group)
-                if (groupId > maxGroupId) maxGroupId = groupId
+                maxGroupId = maxOf(maxGroupId, groupId)
             }
             nextGroupId = maxGroupId + 1L
+
+            if (requestedMode == WorkspaceMode.SPLIT && version >= 2) {
+                val primary = root.optInt("splitPrimaryTabId", -1)
+                val secondary = root.optInt("splitSecondaryTabId", -1)
+                if (primary in validTabIds && secondary in validTabIds && primary != secondary) {
+                    activateSplit(primary, secondary)
+                } else {
+                    setMode(WorkspaceMode.TABS)
+                }
+            } else {
+                setMode(if (requestedMode == WorkspaceMode.SPLIT) WorkspaceMode.TABS else requestedMode)
+            }
         } catch (_: Exception) {
             clear()
         }
@@ -157,6 +187,8 @@ class WorkspaceController {
         mutableGroups.clear()
         nextGroupId = 1L
         mode = WorkspaceMode.TABS
+        splitPrimaryTabId = null
+        splitSecondaryTabId = null
     }
 
     private fun normalizeName(value: String): String =
