@@ -67,8 +67,11 @@ class WorkspaceController {
 
     fun removeTab(tabId: Int) {
         mutableGroups.forEach { it.tabIds.remove(tabId) }
+        floatingWindows.removeTab(tabId)
         if (tabId == splitPrimaryTabId || tabId == splitSecondaryTabId) {
             setMode(WorkspaceMode.TABS)
+        } else if (mode == WorkspaceMode.FLOATING && floatingWindows.all.isEmpty()) {
+            mode = WorkspaceMode.TABS
         }
     }
 
