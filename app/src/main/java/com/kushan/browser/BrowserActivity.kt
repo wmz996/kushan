@@ -2,9 +2,6 @@ package com.kushan.browser
 
 import com.kushan.browser.tabs.Tab
 import com.kushan.browser.tabs.TabSessionController
-import com.kushan.browser.tabs.TabRepository
-import com.kushan.browser.tabs.WebViewFactory
-import com.kushan.browser.tabs.WebViewHost
 
 import android.annotation.SuppressLint
 import android.app.Activity
