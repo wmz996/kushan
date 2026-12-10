@@ -658,6 +658,7 @@ class BrowserActivity : AppCompatActivity() {
 
     override fun onDestroy() {
         saveTabs()
+        fileChooserCoordinator.cancelPending()
         tabSessions.destroy()
         super.onDestroy()
     }
