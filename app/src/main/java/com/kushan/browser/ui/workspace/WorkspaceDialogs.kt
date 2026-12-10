@@ -1,5 +1,7 @@
 package com.kushan.browser.ui.workspace
 
+import com.kushan.browser.Util
+import com.kushan.browser.tabs.Tab
 import android.text.InputType
 import android.widget.EditText
 import androidx.appcompat.app.AlertDialog
