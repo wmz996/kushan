@@ -47,11 +47,10 @@ class BrowserActivity : AppCompatActivity() {
     private lateinit var btnDesktop: TextView
     private lateinit var btnMenu: TextView
 
-    private val tabRepository = TabRepository()
-    private val webViewHost = WebViewHost()
-    private val tabs: List<Tab> get() = tabRepository.tabs
-    private val current: Tab? get() = tabRepository.current
-    private val Tab.web: WebView get() = webViewHost.require(id)
+    private lateinit var tabSessions: TabSessionController
+    private val tabs: List<Tab> get() = tabSessions.tabs
+    private val current: Tab? get() = tabSessions.current
+    private val Tab.web: WebView get() = tabSessions.webView(id)
     private var desktop = true
 
     private val fileChooserCoordinator = FileChooserCoordinator()
@@ -69,6 +68,7 @@ class BrowserActivity : AppCompatActivity() {
         setContentView(R.layout.activity_browser)
 
         container = findViewById(R.id.web_container)
+        tabSessions = TabSessionController(this, container, { desktop }, ::hook)
         urlEdit = findViewById(R.id.url_edit)
         progress = findViewById(R.id.progress)
         tabPanel = findViewById(R.id.tab_panel)
@@ -117,20 +117,13 @@ class BrowserActivity : AppCompatActivity() {
     // ---------------- 标签 ----------------
 
     private fun newTab(url: String, select: Boolean = true): Tab {
-        val tab = tabRepository.create()
-        val w = webViewHost.create(this, tab.id, desktop)
-        hook(tab)
-        webViewHost.attach(container, tab.id)
-        // TabRepository owns tab ordering and selection state.
-        if (select) select(tab)
-        w.loadUrl(url)
+        val tab = tabSessions.create(url, select)
         refreshTabs()
         return tab
     }
 
     private fun select(tab: Tab) {
-        tabs.forEach { it.web.visibility = if (it === tab) View.VISIBLE else View.GONE }
-        tabRepository.select(tab)
+        tabSessions.select(tab)
         urlEdit.setText(displayUrl(tab.url))
         urlEdit.clearFocus()
         updateNav()
@@ -143,10 +136,8 @@ class BrowserActivity : AppCompatActivity() {
             return
         }
         val wasCurrent = current === tab
-        val idx = tabRepository.remove(tab)
-        if (idx < 0) return
-        webViewHost.destroy(container, tab.id)
-        if (wasCurrent) select(tabs[(idx - 1).coerceAtLeast(0)])
+        val selected = tabSessions.close(tab, Prefs.HOME)
+        if (wasCurrent && selected != null) select(selected)
         refreshTabs()
     }
 
@@ -166,7 +157,7 @@ class BrowserActivity : AppCompatActivity() {
 
     private fun saveTabs() {
         try {
-            Prefs.tabsJson = tabRepository.serializeUrls()
+            Prefs.tabsJson = tabSessions.serializeUrls()
         } catch (e: Exception) {
         }
     }
@@ -176,7 +167,7 @@ class BrowserActivity : AppCompatActivity() {
             newTab(extra, true)
             return
         }
-        val urls = tabRepository.restoreUrls(Prefs.tabsJson)
+        val urls = tabSessions.restoreUrls(Prefs.tabsJson)
         if (urls.isEmpty()) newTab(Prefs.HOME, true)
         else urls.take(8).forEach { newTab(it, it == urls.first()) }
     }
@@ -220,8 +211,7 @@ class BrowserActivity : AppCompatActivity() {
     // ---------------- WebView 钩子 ----------------
 
     @SuppressLint("SetJavaScriptEnabled")
-    private fun hook(tab: Tab) {
-        val w = tab.web
+    private fun hook(tab: Tab, w: WebView) {
         val pageCoordinator = BrowserPageCoordinator(
             ui = object : BrowserPageUi {
                 override fun setLoading(progressValue: Int, visible: Boolean) {
@@ -620,16 +610,14 @@ class BrowserActivity : AppCompatActivity() {
 
     override fun onPause() {
         super.onPause()
-        current?.let {
-            Prefs.lastUrl = it.url
-            it.web.onPause()
-        }
+        current?.let { Prefs.lastUrl = it.url }
+        tabSessions.pauseCurrent()
         saveTabs()
     }
 
     override fun onResume() {
         super.onResume()
-        current?.web?.onResume()
+        tabSessions.resumeCurrent()
         if (desktop != Prefs.desktop) {
             desktop = Prefs.desktop
             current?.web?.let {
@@ -662,8 +650,7 @@ class BrowserActivity : AppCompatActivity() {
 
     override fun onDestroy() {
         saveTabs()
-        webViewHost.destroyAll(container)
-        tabRepository.clear()
+        tabSessions.destroy()
         super.onDestroy()
     }
 }
