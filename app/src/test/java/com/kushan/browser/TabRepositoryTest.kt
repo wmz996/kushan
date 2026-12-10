@@ -1,5 +1,8 @@
 package com.kushan.browser
 
+import com.kushan.browser.tabs.Tab
+import com.kushan.browser.tabs.TabRepository
+
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
