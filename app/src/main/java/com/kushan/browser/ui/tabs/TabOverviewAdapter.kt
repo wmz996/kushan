@@ -16,6 +16,7 @@ data class TabOverviewItem(
     val tab: Tab,
     val groupName: String?,
     val isCurrent: Boolean,
+    val isSplitPane: Boolean,
     val isFloating: Boolean,
     val thumbnail: Bitmap?,
     val title: String = tab.title,
@@ -54,6 +55,7 @@ class TabOverviewAdapter(
                     old.url == new.url &&
                     old.groupName == new.groupName &&
                     old.isCurrent == new.isCurrent &&
+                    old.isSplitPane == new.isSplitPane &&
                     old.isFloating == new.isFloating &&
                     old.thumbnail === new.thumbnail
             }
@@ -91,7 +93,9 @@ class TabOverviewAdapter(
         holder.group.text = item.groupName?.let { "▾ $it" } ?: "＋ 添加分组"
         holder.state.text = when {
             item.isCurrent && item.isFloating -> "当前 · 浮窗"
+            item.isCurrent && item.isSplitPane -> "当前 · 分屏"
             item.isCurrent -> "当前"
+            item.isSplitPane -> "分屏中"
             item.isFloating -> "浮窗中"
             else -> "后台"
         }
