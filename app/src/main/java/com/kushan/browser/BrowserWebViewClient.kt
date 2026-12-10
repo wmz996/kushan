@@ -1,5 +1,7 @@
 package com.kushan.browser
 
+import com.kushan.browser.tabs.Tab
+
 import android.graphics.Bitmap
 import android.net.http.SslError
 import android.webkit.SslErrorHandler
