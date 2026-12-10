@@ -61,6 +61,7 @@ object Bookmarks {
         val l = list(ctx)
         l.removeAll { it.url == url }
         write(ctx, BM, l)
+        BookmarkFolders.assign(ctx, url, "")
     }
 
     fun pushHistory(ctx: Context, title: String, url: String) {
