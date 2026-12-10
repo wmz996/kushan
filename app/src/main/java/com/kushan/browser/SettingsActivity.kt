@@ -212,7 +212,7 @@ class SettingsActivity : AppCompatActivity() {
             Bookmarks.clearHistory(this)
             Toaster("已清除")
         }
-        row("版本", "0.1.0 · 枯山浏览器") {}
+        row("版本", "0.2.0 · 枯山浏览器") {}
     }
 
     private fun input(
