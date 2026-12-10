@@ -73,6 +73,14 @@ class TabOverviewAdapter(
 
     override fun getItemCount(): Int = items.size
 
+    fun tabsBetweenPositions(firstPosition: Int, lastPosition: Int): List<Tab> {
+        if (items.isEmpty() || firstPosition < 0 || lastPosition < firstPosition) return emptyList()
+        val start = firstPosition.coerceAtMost(items.lastIndex)
+        val end = lastPosition.coerceAtMost(items.lastIndex)
+        if (start > end) return emptyList()
+        return items.subList(start, end + 1).map { it.tab }
+    }
+
     override fun onViewRecycled(holder: ViewHolder) {
         holder.preview.setImageDrawable(null)
         super.onViewRecycled(holder)
