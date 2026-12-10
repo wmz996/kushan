@@ -79,7 +79,7 @@ class TabRepositoryTest {
     }
 
     @Test
-    fun versionTwoSessionPreservesStableIdsTitlesAndCurrentTab() {
+    fun versionThreeSessionPreservesStableIdsTitlesAndCurrentTab() {
         val repository = TabRepository()
         repository.create(4).apply {
             title = "ChatGPT"
@@ -114,6 +114,41 @@ class TabRepositoryTest {
             snapshot.tabs.map { it.url }
         )
         assertEquals(0, snapshot.currentTabId)
+    }
+
+
+    @Test
+    fun versionThreeSessionPersistsReleasedWebViewFlag() {
+        val repository = TabRepository()
+        val released = repository.create(3).apply {
+            title = "Gemini"
+            url = "https://gemini.google.com"
+            isDiscarded = true
+        }
+        val live = repository.create(8).apply {
+            title = "ChatGPT"
+            url = "https://chatgpt.com"
+        }
+        repository.select(live)
+
+        val restored = TabRepository().parseSession(repository.serializeSession())
+
+        assertEquals(listOf(3, 8), restored.tabs.map { it.id })
+        assertEquals(listOf(true, false), restored.tabs.map { it.isDiscarded })
+        assertEquals(8, restored.currentTabId)
+        assertEquals("Gemini", restored.tabs.first().title)
+    }
+
+    @Test
+    fun versionTwoSessionDefaultsReleasedFlagToFalse() {
+        val session = """{"version":2,"currentTabId":4,"tabs":[
+            {"id":4,"title":"old","url":"https://old.example"}
+        ]}"""
+
+        val restored = TabRepository().parseSession(session)
+
+        assertEquals(listOf(4), restored.tabs.map { it.id })
+        assertEquals(false, restored.tabs.single().isDiscarded)
     }
 
     @Test

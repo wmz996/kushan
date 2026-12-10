@@ -2,6 +2,7 @@ package com.kushan.browser
 
 import com.kushan.browser.tabs.Tab
 import com.kushan.browser.tabs.TabSessionController
+import com.kushan.browser.tabs.TabReleaseResult
 import com.kushan.browser.workspace.WorkspaceController
 import com.kushan.browser.ui.workspace.WorkspaceDialogs
 import com.kushan.browser.ui.workspace.FloatingWorkspaceView
@@ -136,6 +137,7 @@ class BrowserActivity : AppCompatActivity() {
             onSplit = ::chooseSplitPartner,
             onFloat = ::openFloating,
             onClose = ::closeTab,
+            onRelease = ::confirmReleaseTab,
             displayUrl = ::displayUrl
         )
         tabList.adapter = tabAdapter
@@ -266,6 +268,47 @@ class BrowserActivity : AppCompatActivity() {
         refreshTabs()
     }
 
+    private fun confirmReleaseTab(tab: Tab) {
+        if (tab.id == current?.id ||
+            tab.id in workspaceController.splitTabIds() ||
+            workspaceController.floatingWindows.findByTab(tab.id) != null
+        ) {
+            toast("当前或工作区正在使用的网页不能释放")
+            return
+        }
+        if (tab.isDiscarded) return
+
+        AlertDialog.Builder(this)
+            .setTitle("释放后台网页")
+            .setMessage(
+                "这会销毁该网页当前的运行实例，并中断正在进行的 AI 生成、页面加载、媒体播放和其他网页内任务。" +
+                    "\n\n已经交给枯山下载器执行的下载任务独立运行，通常不会因释放网页而取消；网页自身管理的请求会中断。" +
+                    "\n\n标签、标题和网址会保留。下次选择该标签时，会从当前网址重新加载。" +
+                    "\n\n未提交的表单、页面内临时状态和网页历史回退记录不会保留。" +
+                    "\n不会主动清除该网站的 Cookie 或本地存储数据。"
+            )
+            .setNegativeButton("取消", null)
+            .setPositiveButton("释放网页") { _, _ ->
+                when (tabSessions.releaseBackground(tab.id)) {
+                    TabReleaseResult.RELEASED -> {
+                        saveTabs()
+                        refreshTabs()
+                        toast("网页已释放；选择标签可重新加载")
+                    }
+                    TabReleaseResult.ALREADY_RELEASED -> {
+                        refreshTabs()
+                    }
+                    TabReleaseResult.CURRENT_OR_VISIBLE -> {
+                        toast("当前或正在显示的网页不能释放")
+                    }
+                    TabReleaseResult.NOT_FOUND -> {
+                        refreshTabs()
+                    }
+                }
+            }
+            .show()
+    }
+
     private fun openFloating(tab: Tab) {
         if (workspaceController.mode == com.kushan.browser.workspace.WorkspaceMode.SPLIT) {
             exitSplitWorkspace()
@@ -314,6 +357,7 @@ class BrowserActivity : AppCompatActivity() {
                     isSplitPane = workspaceController.mode == com.kushan.browser.workspace.WorkspaceMode.SPLIT &&
                         tab.id in workspaceController.splitTabIds(),
                     isFloating = workspaceController.floatingWindows.findByTab(tab.id) != null,
+                    isDiscarded = tab.isDiscarded,
                     thumbnail = tabThumbnailCache[tab.id]
                 )
             }
@@ -352,7 +396,7 @@ class BrowserActivity : AppCompatActivity() {
         ) return
 
         val tab = snapshot[index]
-        if (tabThumbnailCache[tab.id] != null) {
+        if (tab.isDiscarded || tabThumbnailCache[tab.id] != null) {
             container.post { captureMissingTabThumbnails(index + 1, snapshot, expectedQuery) }
             return
         }
@@ -658,7 +702,7 @@ class BrowserActivity : AppCompatActivity() {
             }
 
             override fun onCloseWindow(window: WebView?) {
-                val child = tabs.firstOrNull { it.web === window } ?: return
+                val child = tabs.firstOrNull { tabSessions.peekWebView(it.id) === window } ?: return
                 closeTab(child)
             }
 
