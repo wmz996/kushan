@@ -5,6 +5,10 @@ import com.kushan.browser.tabs.TabSessionController
 import com.kushan.browser.workspace.WorkspaceController
 import com.kushan.browser.ui.workspace.WorkspaceDialogs
 import com.kushan.browser.ui.workspace.FloatingWorkspaceView
+import com.kushan.browser.ui.tabs.TabOverviewAdapter
+import com.kushan.browser.ui.tabs.TabOverviewItem
+import com.kushan.browser.ui.tabs.TabOverviewFilter
+import com.kushan.browser.ui.tabs.TabThumbnailCache
 import com.kushan.browser.downloads.BrowserDownloadHandler
 import com.kushan.browser.files.FileChooserCoordinator
 import com.kushan.browser.navigation.IncomingShareHandler
@@ -25,7 +29,8 @@ import android.graphics.Color
 import android.net.Uri
 import android.os.Bundle
 import android.os.Message
-import android.view.LayoutInflater
+import android.text.Editable
+import android.text.TextWatcher
 import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
@@ -60,6 +65,10 @@ class BrowserActivity : AppCompatActivity() {
     private lateinit var progress: ProgressBar
     private lateinit var tabPanel: View
     private lateinit var tabList: RecyclerView
+    private lateinit var tabSearch: EditText
+    private lateinit var tabEmpty: TextView
+    private lateinit var tabAdapter: TabOverviewAdapter
+    private val tabThumbnailCache = TabThumbnailCache()
     private lateinit var btnTabs: TextView
     private lateinit var btnDesktop: TextView
     private lateinit var btnMenu: TextView
@@ -98,6 +107,8 @@ class BrowserActivity : AppCompatActivity() {
         progress = findViewById(R.id.progress)
         tabPanel = findViewById(R.id.tab_panel)
         tabList = findViewById(R.id.tab_list)
+        tabSearch = findViewById(R.id.tab_search)
+        tabEmpty = findViewById(R.id.tab_empty)
         btnTabs = findViewById(R.id.btn_tabs)
         btnDesktop = findViewById(R.id.btn_desktop)
         btnMenu = findViewById(R.id.btn_menu)
@@ -119,7 +130,32 @@ class BrowserActivity : AppCompatActivity() {
         )
 
         tabList.layoutManager = LinearLayoutManager(this)
-        tabList.adapter = TabAdapter()
+        tabAdapter = TabOverviewAdapter(
+            onSelect = { tab -> select(tab); hideTabs() },
+            onGroup = { tab -> workspaceDialogs.showTabGroupPicker(tab.id) },
+            onSplit = ::chooseSplitPartner,
+            onFloat = ::openFloating,
+            onClose = ::closeTab,
+            displayUrl = ::displayUrl
+        )
+        tabList.adapter = tabAdapter
+        tabList.addOnScrollListener(object : RecyclerView.OnScrollListener() {
+            override fun onScrollStateChanged(recyclerView: RecyclerView, newState: Int) {
+                if (newState == RecyclerView.SCROLL_STATE_IDLE && tabPanel.visibility == View.VISIBLE) {
+                    recyclerView.post { captureMissingTabThumbnails() }
+                }
+            }
+        })
+        tabSearch.addTextChangedListener(object : TextWatcher {
+            override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) = Unit
+            override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {
+                refreshTabOverview()
+                if (tabPanel.visibility == View.VISIBLE) {
+                    tabList.post { captureMissingTabThumbnails() }
+                }
+            }
+            override fun afterTextChanged(s: Editable?) = Unit
+        })
 
         findViewById<TextView>(R.id.btn_back).setOnClickListener { goBack() }
         findViewById<TextView>(R.id.btn_forward).setOnClickListener {
@@ -213,6 +249,7 @@ class BrowserActivity : AppCompatActivity() {
     private fun closeTab(tab: Tab) {
         val wasCurrent = current === tab
         val wasFloating = workspaceController.mode == com.kushan.browser.workspace.WorkspaceMode.FLOATING
+        tabThumbnailCache.remove(tab.id)
         floatingWorkspace.removeTab(tab.id)
         val selected = tabSessions.close(tab, Prefs.HOME)
         if (tabs.none { it.id == tab.id }) workspaceController.removeTab(tab.id)
@@ -241,9 +278,104 @@ class BrowserActivity : AppCompatActivity() {
 
     private fun refreshTabs() {
         btnTabs.text = tabs.size.toString()
-        (tabList.adapter as? TabAdapter)?.notifyDataSetChanged()
+        refreshTabOverview()
         updateNav()
         saveTabs()
+    }
+
+    private fun groupNamesByTabId(): Map<Int, String> =
+        tabs.mapNotNull { tab ->
+            workspaceController.groupForTab(tab.id)?.let { groupId ->
+                workspaceController.groups.firstOrNull { it.id == groupId }?.name?.let { tab.id to it }
+            }
+        }.toMap()
+
+    private fun filteredTabsForOverview(): List<Tab> =
+        TabOverviewFilter.apply(
+            tabs,
+            groupNamesByTabId(),
+            if (::tabSearch.isInitialized) tabSearch.text?.toString().orEmpty() else ""
+        )
+
+    private fun refreshTabOverview() {
+        if (!::tabAdapter.isInitialized) return
+        val groupNames = groupNamesByTabId()
+        val filtered = TabOverviewFilter.apply(
+            tabs,
+            groupNames,
+            if (::tabSearch.isInitialized) tabSearch.text?.toString().orEmpty() else ""
+        )
+        tabAdapter.submitItems(
+            filtered.map { tab ->
+                TabOverviewItem(
+                    tab = tab,
+                    groupName = groupNames[tab.id],
+                    isCurrent = tab.id == current?.id,
+                    isSplitPane = workspaceController.mode == com.kushan.browser.workspace.WorkspaceMode.SPLIT &&
+                        tab.id in workspaceController.splitTabIds(),
+                    isFloating = workspaceController.floatingWindows.findByTab(tab.id) != null,
+                    thumbnail = tabThumbnailCache[tab.id]
+                )
+            }
+        )
+        if (::tabEmpty.isInitialized) {
+            val isEmpty = filtered.isEmpty()
+            tabList.visibility = if (isEmpty) View.GONE else View.VISIBLE
+            tabEmpty.visibility = if (isEmpty) View.VISIBLE else View.GONE
+        }
+    }
+
+    private fun visibleTabsForPreviews(): List<Tab> {
+        val layout = tabList.layoutManager as? LinearLayoutManager
+            ?: return filteredTabsForOverview().take(3)
+        val first = layout.findFirstVisibleItemPosition()
+        val last = layout.findLastVisibleItemPosition()
+        if (first == RecyclerView.NO_POSITION || last == RecyclerView.NO_POSITION) {
+            return filteredTabsForOverview().take(3)
+        }
+        return tabAdapter.tabsBetweenPositions(first, last)
+    }
+
+    /** Capture only on-screen cards, one WebView per UI turn. */
+    private fun captureMissingTabThumbnails(
+        index: Int = 0,
+        snapshot: List<Tab> = visibleTabsForPreviews(),
+        expectedQuery: String = if (::tabSearch.isInitialized) tabSearch.text?.toString().orEmpty() else ""
+    ) {
+        if (
+            !::tabSearch.isInitialized ||
+            isFinishing || isDestroyed ||
+            tabPanel.visibility != View.VISIBLE ||
+            !hasWindowFocus() ||
+            expectedQuery != tabSearch.text?.toString().orEmpty() ||
+            index >= snapshot.size
+        ) return
+
+        val tab = snapshot[index]
+        if (tabThumbnailCache[tab.id] != null) {
+            container.post { captureMissingTabThumbnails(index + 1, snapshot, expectedQuery) }
+            return
+        }
+        val webView = runCatching { tab.web }.getOrNull()
+        if (webView == null) {
+            container.post { captureMissingTabThumbnails(index + 1, snapshot, expectedQuery) }
+            return
+        }
+        webView.post {
+            if (
+                ::tabSearch.isInitialized &&
+                !isFinishing && !isDestroyed &&
+                hasWindowFocus() &&
+                tabPanel.visibility == View.VISIBLE &&
+                expectedQuery == tabSearch.text?.toString().orEmpty() &&
+                tabs.any { it.id == tab.id } &&
+                tabThumbnailCache[tab.id] == null
+            ) {
+                tabThumbnailCache.capture(tab.id, webView)
+                refreshTabOverview()
+            }
+            container.post { captureMissingTabThumbnails(index + 1, snapshot, expectedQuery) }
+        }
     }
 
     private fun updateNav() {
@@ -278,8 +410,16 @@ class BrowserActivity : AppCompatActivity() {
     }
 
     private fun showTabs() {
-        (tabList.adapter as? TabAdapter)?.notifyDataSetChanged()
+        refreshTabOverview()
         tabPanel.visibility = View.VISIBLE
+        tabList.post { captureMissingTabThumbnails() }
+    }
+
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        if (hasFocus && ::tabPanel.isInitialized && tabPanel.visibility == View.VISIBLE) {
+            tabList.post { captureMissingTabThumbnails() }
+        }
     }
 
     private fun chooseSplitPartner(primary: Tab) {
@@ -405,7 +545,7 @@ class BrowserActivity : AppCompatActivity() {
         if (!tabSessions.select(tab, preserveVisible = true)) return
         urlEdit.setText(displayUrl(tab.url))
         updateNav()
-        (tabList.adapter as? TabAdapter)?.notifyDataSetChanged()
+        refreshTabOverview()
         saveTabs()
     }
 
@@ -440,44 +580,6 @@ class BrowserActivity : AppCompatActivity() {
         tabPanel.visibility = View.GONE
     }
 
-    private inner class TabAdapter : RecyclerView.Adapter<TabAdapter.VH>() {
-        inner class VH(v: View) : RecyclerView.ViewHolder(v) {
-            val title: TextView = v.findViewById(R.id.tab_title)
-            val url: TextView = v.findViewById(R.id.tab_url)
-            val group: TextView = v.findViewById(R.id.tab_group)
-            val split: TextView = v.findViewById(R.id.tab_split)
-            val floating: TextView = v.findViewById(R.id.tab_float)
-            val close: TextView = v.findViewById(R.id.tab_close)
-        }
-
-        override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): VH =
-            VH(LayoutInflater.from(parent.context).inflate(R.layout.item_tab, parent, false))
-
-        override fun getItemCount(): Int = tabs.size
-
-        override fun onBindViewHolder(h: VH, position: Int) {
-            val t = tabs[position]
-            h.title.text = t.title.ifBlank { Util.host(t.url).ifBlank { "新标签页" } }
-            h.url.text = t.url
-            val groupName = workspaceController.groupForTab(t.id)?.let { groupId ->
-                workspaceController.groups.firstOrNull { it.id == groupId }?.name
-            }
-            h.group.text = groupName?.let { "▾ " + it } ?: "＋ 添加分组"
-            h.group.setOnClickListener {
-                workspaceDialogs.showTabGroupPicker(t.id)
-            }
-            h.title.setTextColor(
-                if (t === current) Color.parseColor("#6FD3B6") else Color.parseColor("#E8EDEA")
-            )
-            h.itemView.setOnClickListener {
-                select(t)
-                hideTabs()
-            }
-            h.split.setOnClickListener { chooseSplitPartner(t) }
-            h.floating.setOnClickListener { openFloating(t) }
-            h.close.setOnClickListener { closeTab(t) }
-        }
-    }
 
     // ---------------- WebView 钩子 ----------------
 
@@ -499,7 +601,7 @@ class BrowserActivity : AppCompatActivity() {
                 override fun updateNavigation() = this@BrowserActivity.updateNav()
 
                 override fun refreshTabs() {
-                    (tabList.adapter as? TabAdapter)?.notifyDataSetChanged()
+                    refreshTabOverview()
                 }
 
                 override fun showMessage(message: String) = toast(message)
@@ -509,7 +611,29 @@ class BrowserActivity : AppCompatActivity() {
             nightMode = { Prefs.night },
             displayUrl = ::displayUrl,
             isAsset = ::isAsset,
-            afterLoad = ::afterLoad,
+            afterLoad = { view, url ->
+                afterLoad(view, url)
+                // Mark previews stale after navigation; draw only for visible search results.
+                tabThumbnailCache.remove(tab.id)
+                val isVisibleResult = tabPanel.visibility == View.VISIBLE &&
+                    visibleTabsForPreviews().any { it.id == tab.id }
+                if (isVisibleResult) {
+                    view.post {
+                        if (
+                            !isFinishing && !isDestroyed &&
+                            hasWindowFocus() &&
+                            tabPanel.visibility == View.VISIBLE &&
+                            filteredTabsForOverview().any { it.id == tab.id } &&
+                            tabs.any { it.id == tab.id }
+                        ) {
+                            tabThumbnailCache.capture(tab.id, view)
+                            refreshTabOverview()
+                        }
+                    }
+                } else if (tabPanel.visibility == View.VISIBLE) {
+                    refreshTabOverview()
+                }
+            },
             saveHistory = { title, url -> Bookmarks.pushHistory(this, title, url) },
             shouldOverrideUrl = navigationController::shouldOverride
         )
@@ -548,7 +672,7 @@ class BrowserActivity : AppCompatActivity() {
             override fun onReceivedTitle(tab: Tab, title: String?) {
                 tab.title = title ?: ""
                 floatingWorkspace.refreshTitle(tab)
-                (tabList.adapter as? TabAdapter)?.notifyDataSetChanged()
+                refreshTabOverview()
             }
 
             override fun onShowFileChooser(
@@ -949,6 +1073,7 @@ class BrowserActivity : AppCompatActivity() {
     override fun onDestroy() {
         saveTabs()
         floatingWorkspace.destroy()
+        tabThumbnailCache.clear()
         fileChooserCoordinator.cancelPending()
         tabSessions.destroy()
         super.onDestroy()
