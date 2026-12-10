@@ -195,9 +195,13 @@ class TabOverviewAdapter(
         holder.release.setTextColor(
             if (item.isDiscarded) Color.rgb(126, 138, 139) else Color.rgb(111, 211, 182)
         )
-        holder.release.visibility = if (
-            item.isDiscarded || (!item.isCurrent && !item.isSplitPane && !item.isFloating)
-        ) View.VISIBLE else View.GONE
+        val shouldShowRelease = item.isDiscarded ||
+            (!item.isCurrent && !item.isSplitPane && !item.isFloating)
+        holder.release.visibility = if (!item.selectionMode && shouldShowRelease) {
+            View.VISIBLE
+        } else {
+            View.GONE
+        }
         holder.release.setOnClickListener {
             if (!item.isDiscarded) onRelease(tab)
         }
