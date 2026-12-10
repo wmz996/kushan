@@ -343,8 +343,7 @@ class BrowserActivity : AppCompatActivity() {
             }
         })
 
-        w.setDownloadListener { url, _, contentDisposition, mime, _ ->
-            val name = Util.fileName(url, Util.extOf(url, mime))
+        BrowserDownloadHandler { url, name ->
             AlertDialog.Builder(this)
                 .setTitle("下载文件")
                 .setMessage("$name\n${Util.fmtSize(-1)}".replace("\n—", ""))
@@ -356,7 +355,7 @@ class BrowserActivity : AppCompatActivity() {
                     }
                 }
                 .show()
-        }
+        }.attach(w)
     }
 
     private val navigationController by lazy {
