@@ -31,6 +31,10 @@ import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Intent
 import android.content.res.Configuration
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.Paint
+import android.graphics.Color
 import android.net.Uri
 import android.os.Bundle
 import android.os.Message
@@ -56,6 +60,9 @@ import android.widget.TextView
 import android.widget.Toast
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AlertDialog
+import androidx.core.content.pm.ShortcutInfoCompat
+import androidx.core.content.pm.ShortcutManagerCompat
+import androidx.core.graphics.drawable.IconCompat
 import androidx.appcompat.app.AppCompatActivity
 import androidx.recyclerview.widget.ItemTouchHelper
 import androidx.recyclerview.widget.LinearLayoutManager
@@ -980,6 +987,7 @@ class BrowserActivity : AppCompatActivity() {
         pop.menu.add(0, 15, 14, "回到主页")
         pop.menu.add(0, 16, 15, "下载管理")
         pop.menu.add(0, 17, 16, "恢复关闭的标签")
+        pop.menu.add(0, 18, 17, "添加到桌面")
 
         pop.setOnMenuItemClickListener { item ->
             when (item.itemId) {
@@ -1006,10 +1014,43 @@ class BrowserActivity : AppCompatActivity() {
                 15 -> goHome()
                 16 -> startActivity(Intent(this, DownloadsActivity::class.java))
                 17 -> showRecentlyClosed()
+                18 -> addToHomeScreen()
             }
             true
         }
         pop.show()
+    }
+
+    private fun addToHomeScreen() {
+        val tab = current ?: return
+        if (!Util.isHttp(tab.url)) {
+            toast("当前页面不能添加到桌面")
+            return
+        }
+        val bitmap = tab.web.favicon ?: run {
+            val size = 96
+            val image = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
+            val canvas = Canvas(image)
+            val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.rgb(38, 112, 91) }
+            canvas.drawRoundRect(0f, 0f, size.toFloat(), size.toFloat(), 18f, 18f, paint)
+            paint.color = Color.WHITE
+            paint.textAlign = Paint.Align.CENTER
+            paint.textSize = 52f
+            canvas.drawText(tab.title.trim().firstOrNull()?.uppercase() ?: "K", 48f, 66f, paint)
+            image
+        }
+        val label = tab.title.ifBlank { Util.host(tab.url) }.take(20)
+        val shortcut = ShortcutInfoCompat.Builder(this, "site-${tab.id}-${System.currentTimeMillis()}")
+            .setShortLabel(label)
+            .setLongLabel(tab.title.ifBlank { tab.url })
+            .setIcon(IconCompat.createWithBitmap(bitmap))
+            .setIntent(Intent(this, BrowserActivity::class.java).apply {
+                action = Intent.ACTION_VIEW
+                putExtra("url", tab.url)
+            })
+            .build()
+        val accepted = ShortcutManagerCompat.requestPinShortcut(this, shortcut, null)
+        toast(if (accepted) "已向桌面提交快捷方式请求" else "当前桌面启动器不支持固定快捷方式")
     }
 
     private fun showRecentlyClosed() {
