@@ -48,7 +48,8 @@ class WorkspaceController {
 
     fun renameGroup(groupId: Long, name: String): Boolean {
         val group = mutableGroups.firstOrNull { it.id == groupId } ?: return false
-        group.name = normalizeName(name).ifBlank { group.name }
+        val renamed = name.trim().take(40)
+        if (renamed.isNotBlank()) group.name = renamed
         return true
     }
 
