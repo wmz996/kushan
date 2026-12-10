@@ -97,6 +97,12 @@ class SplitWorkspaceView(
             renderedTabIds = tabIds.toList()
             return active
         } catch (error: Exception) {
+            listOf(primaryId, secondaryId).forEach { tabId ->
+                sessions.peekWebView(tabId)?.let { webView ->
+                    webView.setOnTouchListener(null)
+                    sessions.attachTo(tabId, container)
+                }
+            }
             container.removeView(split)
             sessions.setVisibleTabs(currentTabId?.let { setOf(it) }.orEmpty())
             throw error
