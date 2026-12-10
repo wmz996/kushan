@@ -1,5 +1,8 @@
 package com.kushan.browser.workspace
 
+import org.json.JSONArray
+import org.json.JSONObject
+
 /**
  * Pure state for browser-owned floating WebView windows.
  * Coordinates are pixels relative to the browser content area, never screen coordinates.
@@ -37,52 +40,36 @@ class FloatingWindowController(
         val width = (viewport.width * 0.82f).toInt().coerceIn(minWidth, viewport.width)
         val height = (viewport.height * 0.62f).toInt().coerceIn(minHeight, viewport.height)
         val offset = (windows.size * 24).coerceAtMost(120)
-        val bounds = clampBounds(
-            x = edgeMargin + offset,
-            y = edgeMargin + offset,
-            width = width,
-            height = height,
-            viewport = viewport
-        )
+        val bounds = clampBounds(edgeMargin + offset, edgeMargin + offset, width, height, viewport)
         return FloatingWindow(
             id = nextId++,
             tabId = tabId,
-            x = bounds.first,
-            y = bounds.second,
-            width = bounds.third,
-            height = bounds.fourth,
+            x = bounds.x,
+            y = bounds.y,
+            width = bounds.width,
+            height = bounds.height,
             minimized = false,
             zOrder = nextZOrder++
         ).also(windows::add)
     }
 
-    fun bringToFront(windowId: Long): Boolean {
-        val index = windows.indexOfFirst { it.id == windowId }
-        if (index < 0) return false
-        windows[index] = windows[index].copy(zOrder = nextZOrder++)
-        return true
+    fun findByTab(tabId: Int): FloatingWindow? = windows.firstOrNull { it.tabId == tabId }
+
+    fun bringToFront(windowId: Long): Boolean = updateWithoutViewport(windowId) {
+        it.copy(zOrder = nextZOrder++)
     }
 
     fun move(windowId: Long, x: Int, y: Int, viewport: WindowViewport): Boolean =
         update(windowId, viewport) { current ->
             val bounds = clampBounds(x, y, current.width, current.height, viewport)
-            current.copy(x = bounds.first, y = bounds.second)
+            current.copy(x = bounds.x, y = bounds.y)
         }
 
-    fun resize(
-        windowId: Long,
-        width: Int,
-        height: Int,
-        viewport: WindowViewport
-    ): Boolean = update(windowId, viewport) { current ->
-        val bounds = clampBounds(current.x, current.y, width, height, viewport)
-        current.copy(
-            x = bounds.first,
-            y = bounds.second,
-            width = bounds.third,
-            height = bounds.fourth
-        )
-    }
+    fun resize(windowId: Long, width: Int, height: Int, viewport: WindowViewport): Boolean =
+        update(windowId, viewport) { current ->
+            val bounds = clampBounds(current.x, current.y, width, height, viewport)
+            current.copy(x = bounds.x, y = bounds.y, width = bounds.width, height = bounds.height)
+        }
 
     fun minimize(windowId: Long): Boolean =
         updateWithoutViewport(windowId) { it.copy(minimized = true) }
@@ -94,6 +81,65 @@ class FloatingWindowController(
 
     fun removeTab(tabId: Int) {
         windows.removeAll { it.tabId == tabId }
+    }
+
+    fun serialize(): String {
+        val array = JSONArray()
+        windows.forEach { window ->
+            array.put(
+                JSONObject()
+                    .put("id", window.id)
+                    .put("tabId", window.tabId)
+                    .put("x", window.x)
+                    .put("y", window.y)
+                    .put("width", window.width)
+                    .put("height", window.height)
+                    .put("minimized", window.minimized)
+                    .put("zOrder", window.zOrder)
+            )
+        }
+        return JSONObject().put("version", 1).put("windows", array).toString()
+    }
+
+    /** Restores only windows with unique IDs and tabs that still exist. */
+    fun restore(serialized: String, validTabIds: Set<Int>) {
+        clear()
+        if (serialized.isBlank()) return
+        try {
+            val root = JSONObject(serialized)
+            if (root.optInt("version", 0) != 1) return
+            val array = root.optJSONArray("windows") ?: return
+            val usedWindowIds = mutableSetOf<Long>()
+            val usedTabIds = mutableSetOf<Int>()
+            var maxId = 0L
+            var maxZ = 0L
+            for (index in 0 until array.length()) {
+                val item = array.optJSONObject(index) ?: continue
+                val id = item.optLong("id", -1L)
+                val tabId = item.optInt("tabId", -1)
+                if (id <= 0L || tabId !in validTabIds) continue
+                if (!usedWindowIds.add(id) || !usedTabIds.add(tabId)) continue
+                val zOrder = item.optLong("zOrder", id).coerceAtLeast(1L)
+                windows.add(
+                    FloatingWindow(
+                        id = id,
+                        tabId = tabId,
+                        x = item.optInt("x", edgeMargin).coerceAtLeast(0).coerceAtMost(10000),
+                        y = item.optInt("y", edgeMargin).coerceAtLeast(0).coerceAtMost(10000),
+                        width = item.optInt("width", 720).coerceIn(minWidth, 10000),
+                        height = item.optInt("height", 900).coerceIn(minHeight, 10000),
+                        minimized = item.optBoolean("minimized", false),
+                        zOrder = zOrder
+                    )
+                )
+                maxId = maxOf(maxId, id)
+                maxZ = maxOf(maxZ, zOrder)
+            }
+            nextId = maxId + 1L
+            nextZOrder = maxZ + 1L
+        } catch (_: Exception) {
+            clear()
+        }
     }
 
     fun clear() {
@@ -130,18 +176,13 @@ class FloatingWindowController(
         width: Int,
         height: Int,
         viewport: WindowViewport
-    ): Quad {
+    ): Bounds {
         val safeWidth = width.coerceIn(minWidth, viewport.width)
         val safeHeight = height.coerceIn(minHeight, viewport.height)
         val maxX = (viewport.width - safeWidth).coerceAtLeast(0)
         val maxY = (viewport.height - safeHeight).coerceAtLeast(0)
-        return Quad(
-            x.coerceIn(0, maxX),
-            y.coerceIn(0, maxY),
-            safeWidth,
-            safeHeight
-        )
+        return Bounds(x.coerceIn(0, maxX), y.coerceIn(0, maxY), safeWidth, safeHeight)
     }
 
-    private data class Quad(val first: Int, val second: Int, val third: Int, val fourth: Int)
+    private data class Bounds(val x: Int, val y: Int, val width: Int, val height: Int)
 }
