@@ -2,6 +2,7 @@ package com.kushan.browser
 
 import com.kushan.browser.workspace.WorkspaceController
 import com.kushan.browser.workspace.WorkspaceMode
+import com.kushan.browser.workspace.WindowViewport
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -153,4 +154,39 @@ class WorkspaceControllerTest {
         assertEquals(WorkspaceMode.TABS, restored.mode)
         assertTrue(restored.groups.isEmpty())
     }
+    @Test
+    fun floatingWindowsAreSavedRestoredAndFilteredToExistingTabs() {
+        val original = WorkspaceController()
+        val viewport = WindowViewport(1080, 1920)
+        val first = original.floatingWindows.create(2, viewport)!!
+        val second = original.floatingWindows.create(5, viewport)!!
+        original.floatingWindows.minimize(first.id)
+        original.setMode(WorkspaceMode.FLOATING)
+
+        val restored = WorkspaceController()
+        restored.restore(original.serialize(), setOf(2, 5))
+
+        assertEquals(WorkspaceMode.FLOATING, restored.mode)
+        assertEquals(listOf(2, 5), restored.floatingWindows.all.map { it.tabId })
+        assertTrue(restored.floatingWindows.all.first { it.tabId == 2 }.minimized)
+        assertEquals(second.width, restored.floatingWindows.all.first { it.tabId == 5 }.width)
+
+        val filtered = WorkspaceController()
+        filtered.restore(original.serialize(), setOf(5))
+        assertEquals(WorkspaceMode.FLOATING, filtered.mode)
+        assertEquals(listOf(5), filtered.floatingWindows.all.map { it.tabId })
+    }
+
+    @Test
+    fun removingLastFloatingTabReturnsWorkspaceToTabsMode() {
+        val workspace = WorkspaceController()
+        workspace.setMode(WorkspaceMode.FLOATING)
+        workspace.floatingWindows.create(7, WindowViewport(1080, 1920))
+
+        workspace.removeTab(7)
+
+        assertEquals(WorkspaceMode.TABS, workspace.mode)
+        assertTrue(workspace.floatingWindows.all.isEmpty())
+    }
+
 }
