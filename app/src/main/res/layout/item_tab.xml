@@ -2,83 +2,121 @@
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
-    android:layout_marginStart="12dp"
+    android:layout_marginStart="10dp"
     android:layout_marginTop="8dp"
-    android:layout_marginEnd="12dp"
+    android:layout_marginEnd="10dp"
     android:background="@drawable/bg_card"
-    android:gravity="center_vertical"
-    android:orientation="horizontal"
-    android:paddingStart="14dp"
-    android:paddingTop="12dp"
-    android:paddingEnd="4dp"
-    android:paddingBottom="12dp">
+    android:orientation="vertical"
+    android:padding="8dp">
 
-    <LinearLayout
-        android:layout_width="0dp"
-        android:layout_height="wrap_content"
-        android:layout_weight="1"
-        android:orientation="vertical">
+    <FrameLayout
+        android:layout_width="match_parent"
+        android:layout_height="150dp"
+        android:background="#152127">
+
+        <ImageView
+            android:id="@+id/tab_preview"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:contentDescription="网页缩略图"
+            android:scaleType="centerCrop" />
 
         <TextView
-            android:id="@+id/tab_title"
+            android:id="@+id/tab_preview_placeholder"
             android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:gravity="center"
+            android:padding="12dp"
+            android:text="网页预览"
+            android:textColor="#A8B5B4"
+            android:textSize="18sp" />
+
+        <TextView
+            android:id="@+id/tab_state"
+            android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:ellipsize="end"
-            android:maxLines="1"
-            android:textColor="@color/text"
-            android:textSize="14sp" />
+            android:layout_gravity="top|end"
+            android:layout_margin="8dp"
+            android:background="#D9202B30"
+            android:paddingStart="8dp"
+            android:paddingTop="4dp"
+            android:paddingEnd="8dp"
+            android:paddingBottom="4dp"
+            android:textColor="#FFFFFF"
+            android:textSize="11sp" />
+    </FrameLayout>
+
+    <TextView
+        android:id="@+id/tab_title"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="8dp"
+        android:ellipsize="end"
+        android:maxLines="1"
+        android:textColor="@color/text"
+        android:textSize="15sp"
+        android:textStyle="bold" />
+
+    <TextView
+        android:id="@+id/tab_url"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="3dp"
+        android:ellipsize="middle"
+        android:maxLines="1"
+        android:textColor="@color/text_dim"
+        android:textSize="11sp" />
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="4dp"
+        android:gravity="center_vertical"
+        android:orientation="horizontal">
 
         <TextView
             android:id="@+id/tab_group"
-            android:layout_width="wrap_content"
-            android:layout_height="30dp"
-            android:layout_marginTop="2dp"
+            android:layout_width="0dp"
+            android:layout_height="34dp"
+            android:layout_weight="1"
             android:background="?attr/selectableItemBackground"
+            android:ellipsize="end"
             android:gravity="center_vertical"
-            android:paddingStart="7dp"
-            android:paddingEnd="7dp"
+            android:maxLines="1"
+            android:paddingStart="8dp"
+            android:paddingEnd="6dp"
             android:textColor="@color/accent"
             android:textSize="11sp" />
 
         <TextView
-            android:id="@+id/tab_url"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="3dp"
-            android:ellipsize="middle"
-            android:maxLines="1"
-            android:textColor="@color/text_dim"
+            android:id="@+id/tab_split"
+            android:layout_width="48dp"
+            android:layout_height="40dp"
+            android:background="?attr/selectableItemBackgroundBorderless"
+            android:gravity="center"
+            android:text="分屏"
+            android:textColor="@color/accent"
             android:textSize="12sp" />
+
+        <TextView
+            android:id="@+id/tab_float"
+            android:layout_width="52dp"
+            android:layout_height="40dp"
+            android:background="?attr/selectableItemBackgroundBorderless"
+            android:gravity="center"
+            android:text="浮窗"
+            android:textColor="@color/accent"
+            android:textSize="12sp" />
+
+        <TextView
+            android:id="@+id/tab_close"
+            android:layout_width="40dp"
+            android:layout_height="40dp"
+            android:background="?attr/selectableItemBackgroundBorderless"
+            android:gravity="center"
+            android:text="✕"
+            android:textColor="@color/text_dim"
+            android:textSize="15sp" />
     </LinearLayout>
-
-    <TextView
-        android:id="@+id/tab_split"
-        android:layout_width="48dp"
-        android:layout_height="40dp"
-        android:background="?attr/selectableItemBackgroundBorderless"
-        android:gravity="center"
-        android:text="分屏"
-        android:textColor="@color/accent"
-        android:textSize="12sp" />
-
-    <TextView
-        android:id="@+id/tab_float"
-        android:layout_width="52dp"
-        android:layout_height="40dp"
-        android:background="?attr/selectableItemBackgroundBorderless"
-        android:gravity="center"
-        android:text="浮窗"
-        android:textColor="@color/accent"
-        android:textSize="12sp" />
-
-    <TextView
-        android:id="@+id/tab_close"
-        android:layout_width="40dp"
-        android:layout_height="40dp"
-        android:background="?attr/selectableItemBackgroundBorderless"
-        android:gravity="center"
-        android:text="✕"
-        android:textColor="@color/text_dim"
-        android:textSize="15sp" />
 
 </LinearLayout>
