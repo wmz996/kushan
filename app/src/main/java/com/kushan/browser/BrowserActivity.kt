@@ -977,6 +977,7 @@ class BrowserActivity : AppCompatActivity() {
         pop.menu.add(0, 13, 12, "设置")
         pop.menu.add(0, 14, 13, "整页缩放")
         pop.menu.add(0, 15, 14, "回到主页")
+        pop.menu.add(0, 16, 15, "下载管理")
 
         pop.setOnMenuItemClickListener { item ->
             when (item.itemId) {
@@ -1001,6 +1002,7 @@ class BrowserActivity : AppCompatActivity() {
                 13 -> startActivity(Intent(this, SettingsActivity::class.java))
                 14 -> showPageZoom()
                 15 -> goHome()
+                16 -> startActivity(Intent(this, DownloadsActivity::class.java))
             }
             true
         }
