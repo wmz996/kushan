@@ -170,12 +170,12 @@ class TabSessionController(
      */
     fun releaseBackground(tabId: Int): TabReleaseResult {
         val tab = tabs.firstOrNull { it.id == tabId } ?: return TabReleaseResult.NOT_FOUND
+        if (current?.id == tabId || tabId in visibleTabIds) {
+            return TabReleaseResult.CURRENT_OR_VISIBLE
+        }
         if (tab.isDiscarded || webViewHost.get(tabId) == null) {
             tab.isDiscarded = true
             return TabReleaseResult.ALREADY_RELEASED
-        }
-        if (current?.id == tabId || tabId in visibleTabIds) {
-            return TabReleaseResult.CURRENT_OR_VISIBLE
         }
 
         webViewHost.destroy(tabId)
