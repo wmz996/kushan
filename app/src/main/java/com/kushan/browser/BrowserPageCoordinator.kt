@@ -1,5 +1,7 @@
 package com.kushan.browser
 
+import com.kushan.browser.tabs.Tab
+
 import android.webkit.WebView
 
 /** Minimal UI surface needed by page-state coordination. */
