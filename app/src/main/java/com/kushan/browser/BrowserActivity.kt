@@ -16,6 +16,7 @@ import com.kushan.browser.downloads.BrowserDownloadHandler
 import com.kushan.browser.files.FileChooserCoordinator
 import com.kushan.browser.navigation.IncomingShareHandler
 import com.kushan.browser.navigation.NavigationController
+import com.kushan.browser.privacy.SitePermissionPromptController
 import com.kushan.browser.web.BrowserChromeCallbacks
 import com.kushan.browser.web.BrowserPageCoordinator
 import com.kushan.browser.web.BrowserPageUi
