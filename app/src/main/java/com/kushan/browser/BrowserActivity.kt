@@ -545,13 +545,14 @@ class BrowserActivity : AppCompatActivity() {
             isAsset = ::isAsset,
             afterLoad = { view, url ->
                 afterLoad(view, url)
-                view.post {
-                    if (
-                        tabs.any { it.id == tab.id } &&
-                        (tabPanel.visibility == View.VISIBLE || current?.id == tab.id)
-                    ) {
-                        tabThumbnailCache.capture(tab.id, view)
-                        if (tabPanel.visibility == View.VISIBLE) refreshTabOverview()
+                // Mark previews stale after navigation; draw only when the overview is open.
+                tabThumbnailCache.remove(tab.id)
+                if (tabPanel.visibility == View.VISIBLE) {
+                    view.post {
+                        if (tabs.any { it.id == tab.id }) {
+                            tabThumbnailCache.capture(tab.id, view)
+                            refreshTabOverview()
+                        }
                     }
                 }
             },
