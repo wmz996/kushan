@@ -78,5 +78,5 @@
 
 - PR #1：分享链接接收、新窗口处理、错误提示和构建流程。
 - PR #2：凭据加密、会话备份隔离、下载重定向保护。
-- 本分支：已把标签元数据抽入 TabRepository，将 WebView 实例与生命周期抽入 WebViewHost，统一创建入口为 WebViewFactory，分享解析抽入 IncomingShareHandler；并将 WebViewClient、WebChromeClient、页面状态协调、外部 Scheme 导航、WebView 下载事件分别抽为独立类。
+- 本分支：已把标签元数据抽入 TabRepository，将 WebView 实例与生命周期抽入 WebViewHost，统一创建入口为 WebViewFactory，分享解析抽入 IncomingShareHandler；并将 WebViewClient、WebChromeClient、页面状态协调、外部 Scheme 导航、WebView 下载事件和文件选择流程分别抽为独立类。
 - 任务总览、浮动窗口、并排、动态资源发现、HLS、存储统计、PWA 等仍是待实现功能。
