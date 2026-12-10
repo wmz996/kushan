@@ -142,6 +142,7 @@ class BrowserActivity : AppCompatActivity() {
             override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) = Unit
             override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {
                 refreshTabOverview()
+                if (tabPanel.visibility == View.VISIBLE) captureMissingTabThumbnails()
             }
             override fun afterTextChanged(s: Editable?) = Unit
         })
@@ -272,13 +273,23 @@ class BrowserActivity : AppCompatActivity() {
         saveTabs()
     }
 
-    private fun refreshTabOverview() {
-        if (!::tabAdapter.isInitialized) return
-        val groupNames = tabs.mapNotNull { tab ->
+    private fun groupNamesByTabId(): Map<Int, String> =
+        tabs.mapNotNull { tab ->
             workspaceController.groupForTab(tab.id)?.let { groupId ->
                 workspaceController.groups.firstOrNull { it.id == groupId }?.name?.let { tab.id to it }
             }
         }.toMap()
+
+    private fun filteredTabsForOverview(): List<Tab> =
+        TabOverviewFilter.apply(
+            tabs,
+            groupNamesByTabId(),
+            if (::tabSearch.isInitialized) tabSearch.text?.toString().orEmpty() else ""
+        )
+
+    private fun refreshTabOverview() {
+        if (!::tabAdapter.isInitialized) return
+        val groupNames = groupNamesByTabId()
         val filtered = TabOverviewFilter.apply(
             tabs,
             groupNames,
@@ -302,25 +313,43 @@ class BrowserActivity : AppCompatActivity() {
         }
     }
 
-    /** Capture one missing thumbnail per UI turn so opening the overview stays responsive. */
-    private fun captureMissingTabThumbnails(index: Int = 0, snapshot: List<Tab> = tabs.toList()) {
-        if (tabPanel.visibility != View.VISIBLE || index >= snapshot.size) return
+    /** Capture only visible search results, one WebView per UI turn. */
+    private fun captureMissingTabThumbnails(
+        index: Int = 0,
+        snapshot: List<Tab> = filteredTabsForOverview(),
+        expectedQuery: String = tabSearch.text?.toString().orEmpty()
+    ) {
+        if (
+            isFinishing || isDestroyed ||
+            tabPanel.visibility != View.VISIBLE ||
+            !hasWindowFocus() ||
+            expectedQuery != tabSearch.text?.toString().orEmpty() ||
+            index >= snapshot.size
+        ) return
+
         val tab = snapshot[index]
         if (tabThumbnailCache[tab.id] != null) {
-            container.post { captureMissingTabThumbnails(index + 1, snapshot) }
+            container.post { captureMissingTabThumbnails(index + 1, snapshot, expectedQuery) }
             return
         }
         val webView = runCatching { tab.web }.getOrNull()
         if (webView == null) {
-            container.post { captureMissingTabThumbnails(index + 1, snapshot) }
+            container.post { captureMissingTabThumbnails(index + 1, snapshot, expectedQuery) }
             return
         }
         webView.post {
-            if (tabs.any { it.id == tab.id } && tabThumbnailCache[tab.id] == null) {
+            if (
+                !isFinishing && !isDestroyed &&
+                hasWindowFocus() &&
+                tabPanel.visibility == View.VISIBLE &&
+                expectedQuery == tabSearch.text?.toString().orEmpty() &&
+                tabs.any { it.id == tab.id } &&
+                tabThumbnailCache[tab.id] == null
+            ) {
                 tabThumbnailCache.capture(tab.id, webView)
                 refreshTabOverview()
             }
-            container.post { captureMissingTabThumbnails(index + 1, snapshot) }
+            container.post { captureMissingTabThumbnails(index + 1, snapshot, expectedQuery) }
         }
     }
 
@@ -359,6 +388,13 @@ class BrowserActivity : AppCompatActivity() {
         refreshTabOverview()
         tabPanel.visibility = View.VISIBLE
         captureMissingTabThumbnails()
+    }
+
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        if (hasFocus && ::tabPanel.isInitialized && tabPanel.visibility == View.VISIBLE) {
+            captureMissingTabThumbnails()
+        }
     }
 
     private fun chooseSplitPartner(primary: Tab) {
