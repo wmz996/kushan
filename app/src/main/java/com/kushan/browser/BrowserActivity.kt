@@ -989,6 +989,7 @@ class BrowserActivity : AppCompatActivity() {
         pop.menu.add(0, 17, 16, "恢复关闭的标签")
         pop.menu.add(0, 18, 17, "添加到桌面")
         pop.menu.add(0, 19, 18, "站点权限")
+        pop.menu.add(0, 20, 19, "无痕窗口")
 
         pop.setOnMenuItemClickListener { item ->
             when (item.itemId) {
@@ -1017,6 +1018,7 @@ class BrowserActivity : AppCompatActivity() {
                 17 -> showRecentlyClosed()
                 18 -> addToHomeScreen()
                 19 -> showSitePermissions()
+                20 -> startActivity(Intent(this, IncognitoActivity::class.java))
             }
             true
         }
