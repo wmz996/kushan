@@ -8,8 +8,8 @@ import android.view.ViewGroup
 import android.webkit.WebView
 
 /**
- * Owns tab-session transitions and coordinates metadata with live WebView instances.
- * It has no Activity or UI widget dependency; the host supplies WebView setup.
+ * Coordinates tab metadata with live WebView instances.
+ * It owns visibility and attachment transitions without knowing workspace UI layout.
  */
 class TabSessionController(
     context: Context,
@@ -19,6 +19,7 @@ class TabSessionController(
 ) {
     private val repository = TabRepository()
     private val webViewHost = WebViewHost(context)
+    private var visibleTabIds: Set<Int> = emptySet()
 
     val tabs: List<Tab>
         get() = repository.tabs
@@ -27,6 +28,11 @@ class TabSessionController(
         get() = repository.current
 
     fun webView(tabId: Int): WebView = webViewHost.require(tabId)
+
+    /** Move one managed WebView into the workspace pane supplied by the UI layer. */
+    fun attachTo(tabId: Int, parent: ViewGroup) {
+        webViewHost.attach(parent, tabId)
+    }
 
     fun create(url: String, select: Boolean = true): Tab =
         createTab(url, select, restoredId = null, title = "")
@@ -41,6 +47,7 @@ class TabSessionController(
         try {
             tab.title = title
             val webView = webViewHost.create(tab.id, desktopMode())
+            webView.visibility = View.GONE
             configureWebView(tab, webView)
             webViewHost.attach(container, tab.id)
             if (select) select(tab)
@@ -49,11 +56,11 @@ class TabSessionController(
         } catch (error: Exception) {
             webViewHost.destroy(tab.id)
             repository.remove(tab)
+            visibleTabIds = visibleTabIds - tab.id
             throw error
         }
     }
 
-    /** Restores stable tab IDs first, then selects the last selected surviving tab. */
     fun restoreSession(serialized: String, limit: Int = 8): Boolean {
         check(tabs.isEmpty()) { "A session can only be restored into an empty controller" }
         val snapshot = repository.parseSession(serialized, limit)
@@ -74,24 +81,39 @@ class TabSessionController(
         } catch (error: Exception) {
             webViewHost.destroyAll()
             repository.clear()
+            visibleTabIds = emptySet()
             throw error
         }
     }
 
-    fun select(tab: Tab): Boolean {
+    /**
+     * Select a tab. By default selection collapses to one visible page.
+     * A workspace pane can preserve the current multi-page visibility set.
+     */
+    fun select(tab: Tab, preserveVisible: Boolean = false): Boolean {
         if (!repository.select(tab)) return false
         val selected = current ?: return false
-        tabs.forEach { candidate ->
-            webViewHost.require(candidate.id).visibility =
-                if (candidate === selected) View.VISIBLE else View.GONE
+        if (!preserveVisible || selected.id !in visibleTabIds) {
+            visibleTabIds = setOf(selected.id)
         }
+        applyVisibility()
         return true
     }
 
-    /**
-     * Closes a tab. If it is the only tab, it navigates to the supplied home URL.
-     * Returns the selected tab after the operation.
-     */
+    /** Displays the requested managed pages and hides all other WebViews. */
+    fun setVisibleTabs(tabIds: Set<Int>) {
+        val validIds = tabs.asSequence().map { it.id }.filter { it in tabIds }.toSet()
+        visibleTabIds = validIds.ifEmpty { current?.let { setOf(it.id) }.orEmpty() }
+        applyVisibility()
+    }
+
+    private fun applyVisibility() {
+        tabs.forEach { tab ->
+            webViewHost.require(tab.id).visibility =
+                if (tab.id in visibleTabIds) View.VISIBLE else View.GONE
+        }
+    }
+
     fun close(tab: Tab, homeUrl: String): Tab? {
         val existing = tabs.firstOrNull { it.id == tab.id } ?: return current
         if (tabs.size <= 1) {
@@ -104,10 +126,13 @@ class TabSessionController(
         if (oldIndex < 0) return current
 
         webViewHost.destroy(existing.id)
+        visibleTabIds = visibleTabIds - existing.id
         if (wasCurrent) {
             val remaining = tabs
             val fallback = remaining[(oldIndex - 1).coerceAtLeast(0)]
             select(fallback)
+        } else {
+            applyVisibility()
         }
         return current
     }
@@ -121,5 +146,6 @@ class TabSessionController(
     fun destroy() {
         webViewHost.destroyAll()
         repository.clear()
+        visibleTabIds = emptySet()
     }
 }
