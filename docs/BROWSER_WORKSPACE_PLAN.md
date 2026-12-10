@@ -89,3 +89,5 @@
 - 后台网页手动释放已在 `work/manual-tab-discard` 实现：用户必须确认后才销毁非当前、非可见标签的 WebView；会话版本 4 持久化释放标记，应用重启后不会偷偷恢复这些后台实例；重新选择时按保存 URL 重载。提示明确区分网页内任务与独立下载器任务。该功能已通过最新分支 APK 构建，但尚未进行真实设备操作验收。
 
 - 网站权限提示 UI、媒体/地理位置请求互斥和待处理生命周期已从 BrowserActivity 抽到独立 `SitePermissionPromptController`；Activity 仅保留 Android 权限 Launcher 并将结果转交给控制器。
+
+- 双 WebView 分屏的 Android 窗格 UI 已从 BrowserActivity 抽至独立 `ui.workspace.SplitWorkspaceView`：它负责两页布局、WebView 重挂载和触摸焦点回调；Activity 只负责工作区状态、地址栏/导航状态同步。
