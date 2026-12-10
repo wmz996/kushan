@@ -120,15 +120,16 @@ class BrowserActivity : AppCompatActivity() {
             }
         }
 
-        val startUrl = IncomingShareHandler.extractUrl(intent)
+        // Consume the launch/share URL only on a fresh launch. Activity recreation
+        // restores the complete saved tab session instead of reopening one URL.
+        val startUrl = if (savedInstanceState == null) {
+            IncomingShareHandler.extractUrl(intent)
+        } else {
+            null
+        }
         isRestoringSession = true
         val restoredSession = try {
-            if (savedInstanceState == null) {
-                restoreTabs(startUrl)
-            } else {
-                if (tabs.isEmpty()) newTab(startUrl ?: Prefs.lastUrl.ifBlank { Prefs.HOME }, true)
-                false
-            }
+            restoreTabs(startUrl)
         } finally {
             isRestoringSession = false
         }
