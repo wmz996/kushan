@@ -107,6 +107,19 @@ class WorkspaceControllerTest {
     }
 
     @Test
+    fun nextGroupIdContinuesAfterRestoringSavedGroups() {
+        val workspace = WorkspaceController()
+        workspace.restore(
+            """{"version":1,"mode":"TABS","groups":[{"id":12,"name":"saved","tabIds":[4]}]}""",
+            setOf(4)
+        )
+
+        val created = workspace.createGroup("new")
+
+        assertEquals(13L, created.id)
+    }
+
+    @Test
     fun malformedWorkspaceStateResetsToDefaults() {
         val restored = WorkspaceController()
         restored.setMode(WorkspaceMode.FLOATING)
