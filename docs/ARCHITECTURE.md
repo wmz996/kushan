@@ -86,7 +86,7 @@ Credentials → Android Keystore
 - `SiteGeolocationPermissionCoordinator`：为 WebChromeClient 地理位置请求提供独立站点确认和 Android 粗略/精确位置运行时授权；每次网站请求都不保留 origin 授权，不申请后台位置权限。
 - `WebViewFactory`：统一创建 WebView 并应用基础配置。
 - `WebViewHost`：按 tab ID 管理 WebView 实例，统一创建、挂载、移除和销毁。
-- `TabSessionController`：协调 TabRepository 与 WebViewHost，统一处理标签创建、选择、关闭、会话恢复，以及所有 WebView 随 Activity 进入后台时的暂停、返回前台时的恢复和整体销毁；不依赖 Activity 或具体界面。
+- `TabSessionController`：协调 TabRepository 与 WebViewHost，统一处理标签创建、选择、关闭、会话恢复，以及所有 WebView 随 Activity 进入后台时的暂停、返回前台时的恢复和整体销毁；不依赖 Activity 或具体界面。会话恢复最多读取 32 个标签元数据；进程重启后只立即创建当前标签的 WebView，其他后台标签延迟到用户选择或工作区需要显示时才创建，避免启动时批量重载全部 AI 网站。
 - `IncomingShareHandler`：独立解析 ACTION_VIEW、ACTION_SEND、ACTION_SEND_MULTIPLE 等输入并校验 HTTP(S) URL。
 - `BrowserWebViewClient`：集中实现 WebViewClient 平台回调，并把事件交给回调接口。
 - `BrowserWebChromeClient`：集中实现 WebChromeClient 平台回调，文件选择、新窗口等操作通过接口交给上层。
@@ -111,7 +111,7 @@ Credentials → Android Keystore
 - 标签记录标题、URL、分组、固定状态、顺序、最后访问时间、加载状态和可恢复信息。
 - WebViewHost 统一管理实例创建、挂载、暂停、恢复和销毁；按内存预算自动回收仍待实现。
 - 应用进入后台时暂停所有 WebView，回到前台时恢复；应用处于前台时，不因为页面被切到后台就自动暂停该页面，避免破坏用户希望并行运行的 AI 会话。
-- 当前已提供用户确认后的后台标签手动释放：`TabReleasePolicy` 会拒绝当前标签和所有可见标签；释放时销毁 WebView，但保留标签 ID、标题、URL 和网站数据。再次选择标签时创建新 WebView 并从保存的 URL 重新加载；不会保留页面 DOM、表单临时状态、网页后退历史、滚动位置或正在生成的 AI 回复。已交给独立 `Downloader` 执行的下载任务不由该 WebView 生命周期控制。自动内存压力回收和滚动位置恢复仍未实现。
+- 当前已提供用户确认后的后台标签手动释放：`TabReleasePolicy` 会拒绝当前标签和所有可见标签；释放时销毁 WebView，但保留标签 ID、标题、URL 和网站数据。标签的“未加载”状态也用于进程恢复时延迟创建后台 WebView；这不等同于清除网站数据。再次选择标签时创建新 WebView 并从保存的 URL 重新加载；不会保留页面 DOM、表单临时状态、网页后退历史、滚动位置或正在生成的 AI 回复。已交给独立 `Downloader` 执行的下载任务不由该 WebView 生命周期控制。自动内存压力回收和滚动位置恢复仍未实现。
 - Android 可终止渲染进程或整个应用；不能保证隐藏页面永不重载，也不能保证恢复 AI 正在生成的回复。
 - 关闭标签必须 stopLoading、从父容器移除并 destroy；Activity 销毁时也必须释放其持有的实例。
 

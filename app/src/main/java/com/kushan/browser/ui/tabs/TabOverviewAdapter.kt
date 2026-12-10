@@ -141,7 +141,7 @@ class TabOverviewAdapter(
         }
         holder.group.text = item.groupName?.let { "▾ $it" } ?: "＋ 添加分组"
         val pageState = when {
-            item.isDiscarded -> "已释放"
+            item.isDiscarded -> "未加载"
             item.isCurrent && item.isFloating -> "当前 · 浮窗"
             item.isCurrent && item.isSplitPane -> "当前 · 分屏"
             item.isCurrent -> "当前"
@@ -201,7 +201,7 @@ class TabOverviewAdapter(
             if (item.isPinned) Color.rgb(111, 211, 182) else Color.rgb(174, 188, 187)
         )
         holder.pin.setOnClickListener { onTogglePin(tab) }
-        holder.release.text = if (item.isDiscarded) "已释放" else "释放"
+        holder.release.text = if (item.isDiscarded) "未加载" else "释放"
         holder.release.isEnabled = !item.isDiscarded
         holder.release.setTextColor(
             if (item.isDiscarded) Color.rgb(126, 138, 139) else Color.rgb(111, 211, 182)
