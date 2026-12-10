@@ -249,6 +249,7 @@ class BrowserActivity : AppCompatActivity() {
             override fun afterTextChanged(s: Editable?) = Unit
         })
 
+        findViewById<TextView>(R.id.btn_home).setOnClickListener { goHome() }
         findViewById<TextView>(R.id.btn_back).setOnClickListener { goBack() }
         findViewById<TextView>(R.id.btn_forward).setOnClickListener {
             current?.web?.let { if (it.canGoForward()) it.goForward() }
@@ -831,6 +832,7 @@ class BrowserActivity : AppCompatActivity() {
     }
 
     private fun afterLoad(view: WebView, url: String) {
+        PageZoom.apply(view, url)
         if (url.startsWith(Prefs.HOME)) {
             val bg = Prefs.bgUri
             val js = StringBuilder()
@@ -877,6 +879,35 @@ class BrowserActivity : AppCompatActivity() {
         urlEdit.clearFocus()
     }
 
+    private fun goHome() {
+        val tab = current ?: newTab(Prefs.HOME, true)
+        tab.web.loadUrl(Prefs.HOME)
+        urlEdit.setText("")
+        urlEdit.clearFocus()
+    }
+
+    private fun showPageZoom() {
+        val tab = current ?: return
+        val values = intArrayOf(50, 60, 70, 80, 90, 100, 110, 125, 150, 175, 200)
+        val labels = values.map { "$it%" }.toTypedArray()
+        val currentValue = PageZoom.get(this, tab.url)
+        val selected = values.indexOf(currentValue).coerceAtLeast(0)
+        AlertDialog.Builder(this)
+            .setTitle("整页缩放 · " + Util.host(tab.url))
+            .setSingleChoiceItems(labels, selected) { dialog, which ->
+                PageZoom.setForUrl(this, tab.url, values[which])
+                PageZoom.apply(tab.web, tab.url)
+                dialog.dismiss()
+                toast("已设置为 ${values[which]}%（按域名记忆）")
+            }
+            .setNeutralButton("设为全局默认") { _, _ ->
+                PageZoom.setDefault(this, currentValue)
+                toast("全局默认已设为 ${currentValue}%")
+            }
+            .setNegativeButton("关闭", null)
+            .show()
+    }
+
     private fun reload() {
         current?.web?.reload()
     }
@@ -916,6 +947,8 @@ class BrowserActivity : AppCompatActivity() {
         pop.menu.add(0, 11, 10, "分享")
         pop.menu.add(0, 12, 11, "书签 / 历史")
         pop.menu.add(0, 13, 12, "设置")
+        pop.menu.add(0, 14, 13, "整页缩放")
+        pop.menu.add(0, 15, 14, "回到主页")
 
         pop.setOnMenuItemClickListener { item ->
             when (item.itemId) {
@@ -939,6 +972,8 @@ class BrowserActivity : AppCompatActivity() {
                 11 -> share(t?.url ?: "")
                 12 -> startActivity(Intent(this, BookmarksActivity::class.java))
                 13 -> startActivity(Intent(this, SettingsActivity::class.java))
+                14 -> showPageZoom()
+                15 -> goHome()
             }
             true
         }
