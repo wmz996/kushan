@@ -81,7 +81,7 @@ Credentials → Android Keystore
 - `TabRepository`：只管理标签元数据、顺序、选中、删除和 URL 会话序列化/恢复，不持有 WebView。
 - `WebViewFactory`：统一创建 WebView 并应用基础配置。
 - `WebViewHost`：按 tab ID 管理 WebView 实例，统一创建、挂载、移除和销毁。
-- `TabSessionController`：协调 TabRepository 与 WebViewHost，统一处理标签创建、选择、关闭、会话恢复，以及当前页面的暂停/恢复和整体销毁；不依赖 Activity 或具体界面。
+- `TabSessionController`：协调 TabRepository 与 WebViewHost，统一处理标签创建、选择、关闭、会话恢复，以及所有 WebView 随 Activity 进入后台时的暂停、返回前台时的恢复和整体销毁；不依赖 Activity 或具体界面。
 - `IncomingShareHandler`：独立解析 ACTION_VIEW、ACTION_SEND、ACTION_SEND_MULTIPLE 等输入并校验 HTTP(S) URL。
 - `BrowserWebViewClient`：集中实现 WebViewClient 平台回调，并把事件交给回调接口。
 - `BrowserWebChromeClient`：集中实现 WebChromeClient 平台回调，文件选择、新窗口等操作通过接口交给上层。
@@ -105,6 +105,7 @@ Credentials → Android Keystore
 - 标签元数据与 WebView 实例最终必须分离。
 - 标签记录标题、URL、分组、固定状态、顺序、最后访问时间、加载状态和可恢复信息。
 - WebViewHost 维护实例状态和内存预算；优先保留当前页面与最近活跃页面。
+- 应用进入后台时暂停所有 WebView，回到前台时恢复；应用处于前台时，不因为页面被切到后台就自动暂停该页面，避免破坏用户希望并行运行的 AI 会话。
 - 内存压力时可暂停、冻结或回收后台实例；回收前保存 URL、标题、滚动位置等可恢复信息。
 - Android 可终止渲染进程或整个应用；不能保证隐藏页面永不重载，也不能保证恢复 AI 正在生成的回复。
 - 关闭标签必须 stopLoading、从父容器移除并 destroy；Activity 销毁时也必须释放其持有的实例。
