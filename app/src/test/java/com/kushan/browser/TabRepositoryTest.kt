@@ -79,6 +79,62 @@ class TabRepositoryTest {
     }
 
     @Test
+    fun versionTwoSessionPreservesStableIdsTitlesAndCurrentTab() {
+        val repository = TabRepository()
+        repository.create(4).apply {
+            title = "ChatGPT"
+            url = "https://chatgpt.com"
+        }
+        val second = repository.create(9).apply {
+            title = "Gemini"
+            url = "https://gemini.google.com"
+        }
+        repository.select(second)
+
+        val restored = TabRepository().parseSession(repository.serializeSession())
+
+        assertEquals(listOf(4, 9), restored.tabs.map { it.id })
+        assertEquals(listOf("ChatGPT", "Gemini"), restored.tabs.map { it.title })
+        assertEquals(9, restored.currentTabId)
+        assertEquals(
+            listOf("https://chatgpt.com", "https://gemini.google.com"),
+            restored.tabs.map { it.url }
+        )
+    }
+
+    @Test
+    fun legacyUrlArrayMigratesToVersionTwoEntries() {
+        val snapshot = TabRepository().parseSession(
+            """["https://one.example","javascript:alert(1)","https://two.example"]"""
+        )
+
+        assertEquals(listOf(0, 1), snapshot.tabs.map { it.id })
+        assertEquals(
+            listOf("https://one.example", "https://two.example"),
+            snapshot.tabs.map { it.url }
+        )
+        assertEquals(0, snapshot.currentTabId)
+    }
+
+    @Test
+    fun versionTwoSessionRejectsDuplicateIdsAndUnsafeUrls() {
+        val session = """{
+            "version":2,
+            "currentTabId":7,
+            "tabs":[
+                {"id":7,"title":"valid","url":"https://valid.example"},
+                {"id":7,"title":"duplicate","url":"https://duplicate.example"},
+                {"id":8,"title":"unsafe","url":"file:///etc/passwd"}
+            ]
+        }"""
+
+        val snapshot = TabRepository().parseSession(session)
+
+        assertEquals(listOf(7), snapshot.tabs.map { it.id })
+        assertEquals(7, snapshot.currentTabId)
+    }
+
+    @Test
     fun clearRemovesAllTabMetadataAndSelection() {
         val repository = TabRepository()
         val tab = repository.create()
