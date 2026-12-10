@@ -81,6 +81,7 @@ Credentials → Android Keystore
 - `TabRepository`：只管理标签元数据、顺序、选中、删除和 URL 会话序列化/恢复，不持有 WebView。
 - `WebViewFactory`：统一创建 WebView 并应用基础配置。
 - `WebViewHost`：按 tab ID 管理 WebView 实例，统一创建、挂载、移除和销毁。
+- `TabSessionController`：协调 TabRepository 与 WebViewHost，统一处理标签创建、选择、关闭、会话恢复，以及当前页面的暂停/恢复和整体销毁；不依赖 Activity 或具体界面。
 - `IncomingShareHandler`：独立解析 ACTION_VIEW、ACTION_SEND、ACTION_SEND_MULTIPLE 等输入并校验 HTTP(S) URL。
 - `BrowserWebViewClient`：集中实现 WebViewClient 平台回调，并把事件交给回调接口。
 - `BrowserWebChromeClient`：集中实现 WebChromeClient 平台回调，文件选择、新窗口等操作通过接口交给上层。
