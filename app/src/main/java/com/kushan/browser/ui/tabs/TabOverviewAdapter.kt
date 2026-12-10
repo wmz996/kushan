@@ -20,6 +20,8 @@ data class TabOverviewItem(
     val isFloating: Boolean,
     val isDiscarded: Boolean,
     val isPinned: Boolean,
+    val isSelected: Boolean,
+    val selectionMode: Boolean,
     val thumbnail: Bitmap?,
     val title: String = tab.title,
     val url: String = tab.url
@@ -38,6 +40,8 @@ class TabOverviewAdapter(
     private val canReorder: () -> Boolean,
     private val onStartDrag: (RecyclerView.ViewHolder) -> Unit,
     private val onDragFinished: () -> Unit,
+    private val onToggleSelection: (Tab) -> Unit,
+    private val isSelectionMode: () -> Boolean,
     private val displayUrl: (String) -> String = { it }
 ) : RecyclerView.Adapter<TabOverviewAdapter.ViewHolder>() {
 
@@ -67,6 +71,8 @@ class TabOverviewAdapter(
                     old.isFloating == new.isFloating &&
                     old.isDiscarded == new.isDiscarded &&
                     old.isPinned == new.isPinned &&
+                    old.isSelected == new.isSelected &&
+                    old.selectionMode == new.selectionMode &&
                     old.thumbnail === new.thumbnail
             }
         })
@@ -154,6 +160,9 @@ class TabOverviewAdapter(
             holder.previewPlaceholder.visibility = View.VISIBLE
         }
 
+        holder.selected.visibility = if (item.selectionMode && item.isSelected) View.VISIBLE else View.GONE
+        holder.selected.text = if (item.isSelected) "✓ 已选" else ""
+        holder.dragHandle.visibility = if (item.selectionMode) View.GONE else View.VISIBLE
         holder.dragHandle.alpha = if (canReorder()) 1f else 0.35f
         holder.dragHandle.setOnLongClickListener {
             if (canReorder()) {
@@ -163,7 +172,16 @@ class TabOverviewAdapter(
                 false
             }
         }
-        holder.itemView.setOnClickListener { onSelect(tab) }
+        val actionsVisibility = if (item.selectionMode) View.GONE else View.VISIBLE
+        holder.group.visibility = actionsVisibility
+        holder.split.visibility = actionsVisibility
+        holder.floating.visibility = actionsVisibility
+        holder.release.visibility = actionsVisibility
+        holder.pin.visibility = actionsVisibility
+        holder.close.visibility = actionsVisibility
+        holder.itemView.setOnClickListener {
+            if (item.selectionMode) onToggleSelection(tab) else onSelect(tab)
+        }
         holder.group.setOnClickListener { onGroup(tab) }
         holder.split.setOnClickListener { onSplit(tab) }
         holder.floating.setOnClickListener { onFloat(tab) }
@@ -177,9 +195,13 @@ class TabOverviewAdapter(
         holder.release.setTextColor(
             if (item.isDiscarded) Color.rgb(126, 138, 139) else Color.rgb(111, 211, 182)
         )
-        holder.release.visibility = if (
-            item.isDiscarded || (!item.isCurrent && !item.isSplitPane && !item.isFloating)
-        ) View.VISIBLE else View.GONE
+        val shouldShowRelease = item.isDiscarded ||
+            (!item.isCurrent && !item.isSplitPane && !item.isFloating)
+        holder.release.visibility = if (!item.selectionMode && shouldShowRelease) {
+            View.VISIBLE
+        } else {
+            View.GONE
+        }
         holder.release.setOnClickListener {
             if (!item.isDiscarded) onRelease(tab)
         }
@@ -192,6 +214,7 @@ class TabOverviewAdapter(
     class ViewHolder(view: View) : RecyclerView.ViewHolder(view) {
         val preview: ImageView = view.findViewById(R.id.tab_preview)
         val dragHandle: TextView = view.findViewById(R.id.tab_drag_handle)
+        val selected: TextView = view.findViewById(R.id.tab_selected)
         val previewPlaceholder: TextView = view.findViewById(R.id.tab_preview_placeholder)
         val state: TextView = view.findViewById(R.id.tab_state)
         val title: TextView = view.findViewById(R.id.tab_title)
