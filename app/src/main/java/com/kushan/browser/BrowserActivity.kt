@@ -17,6 +17,7 @@ import com.kushan.browser.files.FileChooserCoordinator
 import com.kushan.browser.navigation.IncomingShareHandler
 import com.kushan.browser.navigation.NavigationController
 import com.kushan.browser.privacy.SiteMediaPermissionCoordinator
+import com.kushan.browser.privacy.SiteGeolocationPermissionCoordinator
 import com.kushan.browser.web.BrowserChromeCallbacks
 import com.kushan.browser.web.BrowserPageCoordinator
 import com.kushan.browser.web.BrowserPageUi
@@ -43,6 +44,7 @@ import android.view.inputmethod.EditorInfo
 import android.webkit.ValueCallback
 import android.webkit.WebChromeClient
 import android.webkit.PermissionRequest
+import android.webkit.GeolocationPermissions
 import android.webkit.WebResourceRequest
 import android.webkit.WebSettings
 import android.webkit.SslErrorHandler
@@ -100,6 +102,10 @@ class BrowserActivity : AppCompatActivity() {
 
     private val fileChooserCoordinator = FileChooserCoordinator()
     private val siteMediaPermissionCoordinator = SiteMediaPermissionCoordinator()
+    private val siteGeolocationPermissionCoordinator = SiteGeolocationPermissionCoordinator()
+    private var pendingSiteGeolocationPermissionDialog: AlertDialog? = null
+    private var pendingSiteGeolocationPermissionTabId: Int? = null
+    private var pendingSiteGeolocationPermissionOrigin: String? = null
     private var pendingSiteMediaPermissionRequest: PermissionRequest? = null
     private var pendingSiteMediaPermissionDialog: AlertDialog? = null
     private var pendingSiteMediaPermissionTabId: Int? = null
@@ -117,6 +123,16 @@ class BrowserActivity : AppCompatActivity() {
         )
         pendingSiteMediaPermissionRequest = null
         pendingSiteMediaPermissionTabId = null
+    }
+
+    private val locationPermissionLauncher = registerForActivityResult(
+        ActivityResultContracts.RequestMultiplePermissions()
+    ) { result ->
+        siteGeolocationPermissionCoordinator.complete(
+            result.filterValues { granted -> granted }.keys
+        )
+        pendingSiteGeolocationPermissionTabId = null
+        pendingSiteGeolocationPermissionOrigin = null
     }
 
     @SuppressLint("SetJavaScriptEnabled")
@@ -317,6 +333,13 @@ class BrowserActivity : AppCompatActivity() {
     private fun closeTab(tab: Tab) {
         tabSelectionController.removeTab(tab.id)
         siteMediaPermissionCoordinator.cancelForTab(tab.id)
+        siteGeolocationPermissionCoordinator.cancelForTab(tab.id)
+        if (pendingSiteGeolocationPermissionTabId == tab.id) {
+            pendingSiteGeolocationPermissionDialog?.dismiss()
+            pendingSiteGeolocationPermissionDialog = null
+            pendingSiteGeolocationPermissionTabId = null
+            pendingSiteGeolocationPermissionOrigin = null
+        }
         if (pendingSiteMediaPermissionTabId == tab.id) {
             pendingSiteMediaPermissionDialog?.dismiss()
             pendingSiteMediaPermissionDialog = null
@@ -877,6 +900,30 @@ class BrowserActivity : AppCompatActivity() {
                 handleSiteMediaPermission(tab, request)
             }
 
+            override fun onGeolocationPermissionsShowPrompt(
+                tab: Tab,
+                origin: String?,
+                callback: GeolocationPermissions.Callback?
+            ) {
+                if (origin.isNullOrBlank() || callback == null) {
+                    callback?.invoke(origin.orEmpty(), false, false)
+                    return
+                }
+                handleSiteGeolocationPermission(tab, origin, callback)
+            }
+
+            override fun onGeolocationPermissionsHidePrompt(tab: Tab, origin: String?) {
+                siteGeolocationPermissionCoordinator.cancel(tab.id, origin)
+                if (pendingSiteGeolocationPermissionTabId == tab.id &&
+                    (origin.isNullOrBlank() || origin == pendingSiteGeolocationPermissionOrigin)
+                ) {
+                    pendingSiteGeolocationPermissionDialog?.dismiss()
+                    pendingSiteGeolocationPermissionDialog = null
+                    pendingSiteGeolocationPermissionTabId = null
+                    pendingSiteGeolocationPermissionOrigin = null
+                }
+            }
+
             override fun onPermissionRequestCanceled(tab: Tab, request: PermissionRequest) {
                 siteMediaPermissionCoordinator.cancel(request)
                 if (pendingSiteMediaPermissionRequest === request) {
@@ -920,6 +967,11 @@ class BrowserActivity : AppCompatActivity() {
     }
 
     private fun handleSiteMediaPermission(tab: Tab, request: PermissionRequest) {
+        if (siteGeolocationPermissionCoordinator.hasPending) {
+            runCatching { request.deny() }
+            toast("另一个网站权限请求尚未处理")
+            return
+        }
         val prompt = siteMediaPermissionCoordinator.begin(tab.id, request) { permission ->
             checkSelfPermission(permission) == PackageManager.PERMISSION_GRANTED
         } ?: run {
@@ -967,6 +1019,74 @@ class BrowserActivity : AppCompatActivity() {
         dialog.setOnDismissListener {
             if (pendingSiteMediaPermissionDialog === dialog) {
                 pendingSiteMediaPermissionDialog = null
+            }
+        }
+        dialog.show()
+    }
+
+    private fun handleSiteGeolocationPermission(
+        tab: Tab,
+        origin: String,
+        callback: GeolocationPermissions.Callback
+    ) {
+        if (pendingSiteMediaPermissionRequest != null) {
+            runCatching { callback.invoke(origin, false, false) }
+            toast("另一个网站权限请求尚未处理")
+            return
+        }
+
+        val prompt = siteGeolocationPermissionCoordinator.begin(
+            tabId = tab.id,
+            origin = origin,
+            callback = callback,
+            hasAndroidPermission = { permission ->
+                checkSelfPermission(permission) == PackageManager.PERMISSION_GRANTED
+            }
+        ) ?: run {
+            toast("位置请求来源不安全，或另一个位置请求尚未处理")
+            return
+        }
+
+        pendingSiteGeolocationPermissionTabId = tab.id
+        pendingSiteGeolocationPermissionOrigin = origin
+        val dialog = AlertDialog.Builder(this)
+            .setTitle("网站位置权限")
+            .setMessage(
+                "${prompt.origin} 请求获取当前位置。" +
+                    "\n\n你可以在 Android 系统权限弹窗中选择大致位置或精确位置。" +
+                    "\n\n本次网站授权不会被记住；下一次请求仍需要你确认。枯山不会申请后台位置权限。"
+            )
+            .setNegativeButton("拒绝") { _, _ ->
+                siteGeolocationPermissionCoordinator.deny()
+                pendingSiteGeolocationPermissionTabId = null
+                pendingSiteGeolocationPermissionOrigin = null
+            }
+            .setPositiveButton("继续") { _, _ ->
+                if (prompt.androidPermissionsToRequest.isEmpty()) {
+                    siteGeolocationPermissionCoordinator.complete(emptySet())
+                    pendingSiteGeolocationPermissionTabId = null
+                    pendingSiteGeolocationPermissionOrigin = null
+                } else {
+                    try {
+                        locationPermissionLauncher.launch(prompt.androidPermissionsToRequest)
+                    } catch (_: Exception) {
+                        siteGeolocationPermissionCoordinator.deny()
+                        pendingSiteGeolocationPermissionTabId = null
+                        pendingSiteGeolocationPermissionOrigin = null
+                        toast("无法请求 Android 位置权限")
+                    }
+                }
+            }
+            .setOnCancelListener {
+                siteGeolocationPermissionCoordinator.deny()
+                pendingSiteGeolocationPermissionTabId = null
+                pendingSiteGeolocationPermissionOrigin = null
+            }
+            .create()
+        pendingSiteGeolocationPermissionDialog = dialog
+        dialog.setOnDismissListener {
+            if (pendingSiteGeolocationPermissionDialog === dialog) {
+                pendingSiteGeolocationPermissionDialog = null
             }
         }
         dialog.show()
@@ -1342,7 +1462,11 @@ class BrowserActivity : AppCompatActivity() {
         tabFaviconCache.clear()
         fileChooserCoordinator.cancelPending()
         siteMediaPermissionCoordinator.deny()
-        pendingSiteMediaPermissionDialog?.dismiss()
+        siteGeolocationPermissionCoordinator.deny()
+        pendingSiteGeolocationPermissionDialog?.dismiss()
+        pendingSiteGeolocationPermissionDialog = null
+        pendingSiteGeolocationPermissionTabId = null
+        pendingSiteGeolocationPermissionOrigin = null
         pendingSiteMediaPermissionDialog = null
         pendingSiteMediaPermissionRequest = null
         pendingSiteMediaPermissionTabId = null

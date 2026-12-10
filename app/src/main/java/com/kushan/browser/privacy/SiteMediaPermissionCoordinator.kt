@@ -19,6 +19,8 @@ class SiteMediaPermissionCoordinator {
 
     private var pending: Pending? = null
 
+    val hasPending: Boolean get() = pending != null
+
     fun begin(
         tabId: Int,
         request: PermissionRequest,
