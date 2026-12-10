@@ -22,9 +22,19 @@
 ## 仍需注意的风险
 
 - 为了兼容普通 HTTP 网站，浏览器允许用户导航到 HTTP 页面。HTTP 页面本身没有传输加密；不要在 HTTP 页面登录或输入敏感信息。
-- 当前 WebView 为兼容网站启用了 JavaScript、第三方 Cookie 和混合内容兼容模式。这有助于部分站点运行，但会扩大跟踪和不安全子资源的暴露面。后续应按站点或工作区提供更细的隐私控制，而不是全局粗暴关闭。
+- 当前 WebView 为兼容网站启用了 JavaScript 和第三方 Cookie。这有助于部分站点运行，但会扩大跟踪面；后续应按站点或工作区提供更细的隐私控制，而不是全局粗暴关闭。
+- 混合内容默认为 `MIXED_CONTENT_NEVER_ALLOW`：HTTPS 页面里的 HTTP 子资源会被拦截。设置里可以手动放宽为兼容模式（会明确标注中间人风险），个别老站点缺图时才会用到。
 - Android WebView 与 Chrome 的自动填充体验并不完全相同。用户应确认 KeePass 的自动填充目标域名与当前登录网站一致，不要在陌生域名上手动填入主账号密码。
 - 设备解锁、系统级恶意软件、Root、调试构建或操作系统漏洞不在应用自身隔离能力可完全防御的范围内。
+
+## 应用内资源与本地存储边界
+
+- 内置页面（首页，以及后续可能接入的 PWA 外壳）通过 `WebViewAssetLoader` 以 `https://appassets.androidplatform.net/assets/...` 提供，不再使用 `file:///android_asset`。首页 URL 在首次启动时自动迁移。
+- 因为不再需要 `file://`，WebView 统一设置 `allowFileAccess=false`、`allowContentAccess=false`、`setAllowFileAccessFromFileURLs(false)`、`setAllowUniversalAccessFromFileURLs(false)`；任何网页都无法通过 file/content 方案读到应用私有文件或用户文档。
+- `saveFormData=false`，并且关闭旧版 `savePassword`：登录框内容不会被枯山自己持久化，网站密码只存在于系统自动填充/密码管理器的管辖范围。
+- 下载在用户未指定 SAF 目录时写入应用私有目录（`Android/data/<pkg>/files/downloads`），其他应用与文件管理器不可见，卸载即清除；需要放到公共位置必须由用户显式授权一个 SAF 目录。
+- 已移除 `WRITE_EXTERNAL_STORAGE` 权限；写公共目录只经由用户授权的 SAF URI。
+- `largeHeap` 已开启，供多 WebView 并行使用；后台页面按策略释放并保留 URL/标题用于恢复，不承诺恢复正在生成的网页内容。
 
 ## 安全回归检查
 
@@ -34,3 +44,5 @@
 4. 确认 HTTPS 下载重定向到 HTTP 时被拒绝。
 5. 确认 SSL 错误仍然取消连接。
 6. 确认备份规则排除 `app_webview/` 和 `kushan_secrets.xml`。
+7. 确认 `WebSettings.allowFileAccess` 与 `allowContentAccess` 仍为 false，首页仍从 `appassets.androidplatform.net` 加载。
+8. 确认未选择保存目录时，下载文件落在应用私有目录，而不是公共 Downloads。
