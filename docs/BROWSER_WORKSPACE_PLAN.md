@@ -79,4 +79,5 @@
 - PR #1：分享链接接收、新窗口处理、错误提示和构建流程。
 - PR #2：凭据加密、会话备份隔离、下载重定向保护。
 - 本分支：`Tab`、`TabRepository`、`TabSessionController` 已迁入 `tabs` package；`WebViewHost`、`WebViewFactory`、WebViewClient/WebChromeClient 适配器和页面状态协调已迁入 `web` package；分享解析和外部 Scheme 导航已迁入 `navigation` package；WebView 下载事件入口已迁入 `downloads` package；网页文件选择协调器已迁入 `files` package。TabSessionController 协调标签元数据与 WebView 生命周期，WebViewHost 统一管理实例。应用切入后台时暂停全部 WebView，返回前台时恢复；前台切换标签不自动暂停后台 AI 页面。
-- 任务总览、浮动窗口、并排、动态资源发现、HLS、存储统计、PWA 等仍是待实现功能。
+- 工作区第一层 UI 已接入：标签列表显示分组标记；可从单个标签选择所属分组或取消分组；可新建、重命名、删除分组；删除分组不会关闭网页。标签 ID、标题、网址、当前标签和工作区分组状态会跨重启保存，兼容旧版只保存网址的会话数据。
+- 卡片缩略图/ favicon、任务搜索、拖动排序、固定标签、批量操作、真正的并排 WebView 布局、可拖动缩放的浮动网页窗口、后台实例内存回收、动态资源发现、HLS、存储统计和 PWA 仍未实现。工作区的 SPLIT/FLOATING 目前只是状态枚举，不作为已可用的界面功能。
