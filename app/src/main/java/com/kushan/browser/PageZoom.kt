@@ -36,7 +36,7 @@ object PageZoom {
               var style=document.getElementById(id);
               if(!style){style=document.createElement('style');style.id=id;
                 (document.head||document.documentElement).appendChild(style);}
-              style.textContent='html{zoom:\u0024{percent / 100.0} !important}';
+              style.textContent='html{zoom:${percent / 100.0} !important}';
             })();
         """.trimIndent()
         webView.evaluateJavascript(js, null)
