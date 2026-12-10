@@ -16,6 +16,23 @@ class WorkspaceDialogs(
     private val workspace: WorkspaceController,
     private val onChanged: () -> Unit
 ) {
+
+    fun showSplitPartnerPicker(primaryTabId: Int, tabs: List<Tab>, onSelected: (Int) -> Unit) {
+        val candidates = tabs.filter { it.id != primaryTabId }
+        if (candidates.isEmpty()) return
+        val labels = candidates.map { tab ->
+            tab.title.ifBlank { Util.host(tab.url).ifBlank { "标签 " + tab.id } }
+        }.toTypedArray()
+
+        AlertDialog.Builder(activity)
+            .setTitle("选择另一个分屏标签")
+            .setItems(labels) { _, which ->
+                candidates.getOrNull(which)?.let { onSelected(it.id) }
+            }
+            .setNegativeButton("取消", null)
+            .show()
+    }
+
     fun showTabGroupPicker(tabId: Int) {
         val groups = workspace.groups
         val options = buildList {
