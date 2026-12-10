@@ -47,9 +47,10 @@ class TabSessionController(
 
     fun select(tab: Tab): Boolean {
         if (!repository.select(tab)) return false
+        val selected = current ?: return false
         tabs.forEach { candidate ->
             webViewHost.require(candidate.id).visibility =
-                if (candidate === tab) View.VISIBLE else View.GONE
+                if (candidate === selected) View.VISIBLE else View.GONE
         }
         return true
     }
@@ -59,19 +60,20 @@ class TabSessionController(
      * Returns the selected tab after the operation.
      */
     fun close(tab: Tab, homeUrl: String): Tab? {
-        if (!tabs.contains(tab)) return current
+        val existing = tabs.firstOrNull { it.id == tab.id } ?: return current
         if (tabs.size <= 1) {
-            webViewHost.require(tab.id).loadUrl(homeUrl)
+            webViewHost.require(existing.id).loadUrl(homeUrl)
             return current
         }
 
-        val wasCurrent = current === tab
-        val oldIndex = repository.remove(tab)
+        val wasCurrent = current?.id == existing.id
+        val oldIndex = repository.remove(existing)
         if (oldIndex < 0) return current
 
-        webViewHost.destroy(tab.id)
+        webViewHost.destroy(existing.id)
         if (wasCurrent) {
-            val fallback = tabs[(oldIndex - 1).coerceAtLeast(0)]
+            val remaining = tabs
+            val fallback = remaining[(oldIndex - 1).coerceAtLeast(0)]
             select(fallback)
         }
         return current
