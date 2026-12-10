@@ -812,6 +812,34 @@ class BrowserActivity : AppCompatActivity() {
             }
         })
 
+        w.setOnLongClickListener {
+            val hit = w.hitTestResult
+            val target = hit.extra?.takeIf { Util.isHttp(it) }
+            if (target.isNullOrBlank()) {
+                false
+            } else {
+                val options = arrayOf("在新标签页打开", "复制链接", "下载链接")
+                AlertDialog.Builder(this)
+                    .setTitle(target)
+                    .setItems(options) { _, which ->
+                        when (which) {
+                            0 -> { newTab(target, true); hideTabs() }
+                            1 -> copy(target)
+                            2 -> {
+                                val name = Util.fileName(target.substringBefore('?'))
+                                Downloader.download(this, target, name) { saved ->
+                                    if (saved == null) toast("下载失败")
+                                    else toast("已保存 ${saved.name} → ${saved.where}")
+                                }
+                            }
+                        }
+                    }
+                    .setNegativeButton("取消", null)
+                    .show()
+                true
+            }
+        }
+
         BrowserDownloadHandler { url, name ->
             AlertDialog.Builder(this)
                 .setTitle("下载文件")
