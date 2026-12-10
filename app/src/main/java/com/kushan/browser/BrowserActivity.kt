@@ -546,8 +546,10 @@ class BrowserActivity : AppCompatActivity() {
             afterLoad = { view, url ->
                 afterLoad(view, url)
                 view.post {
-                    tabThumbnailCache.capture(tab.id, view)
-                    if (tabPanel.visibility == View.VISIBLE) refreshTabOverview()
+                    if (tabs.any { it.id == tab.id }) {
+                        tabThumbnailCache.capture(tab.id, view)
+                        if (tabPanel.visibility == View.VISIBLE) refreshTabOverview()
+                    }
                 }
             },
             saveHistory = { title, url -> Bookmarks.pushHistory(this, title, url) },
