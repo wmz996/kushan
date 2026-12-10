@@ -84,10 +84,11 @@ Credentials → Android Keystore
 - `IncomingShareHandler`：独立解析 ACTION_VIEW、ACTION_SEND、ACTION_SEND_MULTIPLE 等输入并校验 HTTP(S) URL。
 - `BrowserWebViewClient`：集中实现 WebViewClient 平台回调，并把事件交给回调接口。
 - `BrowserWebChromeClient`：集中实现 WebChromeClient 平台回调，文件选择、新窗口等操作通过接口交给上层。
+- `BrowserPageCoordinator`：管理页面开始/完成、标题/URL、加载进度、错误提示、夜间/桌面样式和历史记录事件；界面更新通过 `BrowserPageUi` 接口回调。
 - `NavigationController`：集中处理 HTTP(S)/file 内部导航与外部 Scheme 分流。
 - `BrowserDownloadHandler`：把 WebView 下载事件转换成下载请求，不负责下载 UI 或文件保存。
 
-当前仍有明确的过渡状态：这些新类暂时仍在根 package，后续按模块迁移 package；`BrowserActivity` 仍负责组装回调、更新界面、文件选择器启动和下载确认 UI。下一步要抽离页面状态协调、文件选择协调和下载用例，并引入明确的 WebView 生命周期策略；不能把当前拆分描述成已经完成全部模块化。
+当前仍有明确的过渡状态：这些新类暂时仍在根 package，后续按模块迁移 package；`BrowserActivity` 仍负责组装 UI 回调、文件选择器启动和下载确认 UI。下一步要抽离文件选择协调、下载用例和 WebView 内存生命周期；不能把当前拆分描述成已经完成全部模块化。
 
 ## 数据与存储边界
 
