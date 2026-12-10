@@ -914,7 +914,10 @@ class BrowserActivity : AppCompatActivity() {
                 // Rebuild pane arrangement while reusing the same WebView instances.
                 showSplitWorkspace()
             }
-            com.kushan.browser.workspace.WorkspaceMode.FLOATING -> floatingWorkspace.onViewportChanged()
+            com.kushan.browser.workspace.WorkspaceMode.FLOATING -> container.post {
+                // Wait until Android has applied the new content bounds after rotation.
+                floatingWorkspace.onViewportChanged()
+            }
             else -> Unit
         }
     }
