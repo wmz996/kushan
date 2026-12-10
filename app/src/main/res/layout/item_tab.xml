@@ -29,6 +29,18 @@
             android:textSize="14sp" />
 
         <TextView
+            android:id="@+id/tab_group"
+            android:layout_width="wrap_content"
+            android:layout_height="30dp"
+            android:layout_marginTop="2dp"
+            android:background="?attr/selectableItemBackground"
+            android:gravity="center_vertical"
+            android:paddingStart="7dp"
+            android:paddingEnd="7dp"
+            android:textColor="@color/accent"
+            android:textSize="11sp" />
+
+        <TextView
             android:id="@+id/tab_url"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
