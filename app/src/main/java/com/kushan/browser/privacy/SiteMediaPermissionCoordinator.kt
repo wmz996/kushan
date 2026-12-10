@@ -24,7 +24,10 @@ class SiteMediaPermissionCoordinator {
         request: PermissionRequest,
         hasAndroidPermission: (String) -> Boolean
     ): Prompt? {
-        denyPending()
+        if (pending != null) {
+            runCatching { request.deny() }
+            return null
+        }
         val plan = SiteMediaPermissionPolicy.createPlan(
             request.origin.toString(),
             request.resources.toList()

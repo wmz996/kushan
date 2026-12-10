@@ -15,6 +15,7 @@ import com.kushan.browser.downloads.BrowserDownloadHandler
 import com.kushan.browser.files.FileChooserCoordinator
 import com.kushan.browser.navigation.IncomingShareHandler
 import com.kushan.browser.navigation.NavigationController
+import com.kushan.browser.privacy.SiteMediaPermissionCoordinator
 import com.kushan.browser.web.BrowserChromeCallbacks
 import com.kushan.browser.web.BrowserPageCoordinator
 import com.kushan.browser.web.BrowserPageUi
@@ -26,6 +27,7 @@ import android.app.Activity
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.content.res.Configuration
 import android.graphics.Color
 import android.net.Uri
@@ -39,6 +41,7 @@ import android.view.ViewGroup
 import android.view.inputmethod.EditorInfo
 import android.webkit.ValueCallback
 import android.webkit.WebChromeClient
+import android.webkit.PermissionRequest
 import android.webkit.WebResourceRequest
 import android.webkit.WebSettings
 import android.webkit.SslErrorHandler
@@ -94,10 +97,24 @@ class BrowserActivity : AppCompatActivity() {
     private var desktop = true
 
     private val fileChooserCoordinator = FileChooserCoordinator()
+    private val siteMediaPermissionCoordinator = SiteMediaPermissionCoordinator()
+    private var pendingSiteMediaPermissionRequest: PermissionRequest? = null
+    private var pendingSiteMediaPermissionDialog: AlertDialog? = null
+    private var pendingSiteMediaPermissionTabId: Int? = null
     private val filePicker = registerForActivityResult(
         ActivityResultContracts.StartActivityForResult()
     ) { result ->
         fileChooserCoordinator.onPickerResult(result.resultCode, result.data)
+    }
+
+    private val mediaPermissionLauncher = registerForActivityResult(
+        ActivityResultContracts.RequestMultiplePermissions()
+    ) { result ->
+        siteMediaPermissionCoordinator.complete(
+            result.filterValues { granted -> granted }.keys
+        )
+        pendingSiteMediaPermissionRequest = null
+        pendingSiteMediaPermissionTabId = null
     }
 
     @SuppressLint("SetJavaScriptEnabled")
@@ -297,6 +314,13 @@ class BrowserActivity : AppCompatActivity() {
 
     private fun closeTab(tab: Tab) {
         tabSelectionController.removeTab(tab.id)
+        siteMediaPermissionCoordinator.cancelForTab(tab.id)
+        if (pendingSiteMediaPermissionTabId == tab.id) {
+            pendingSiteMediaPermissionDialog?.dismiss()
+            pendingSiteMediaPermissionDialog = null
+            pendingSiteMediaPermissionRequest = null
+            pendingSiteMediaPermissionTabId = null
+        }
         val wasCurrent = current === tab
         val wasFloating = workspaceController.mode == com.kushan.browser.workspace.WorkspaceMode.FLOATING
         tabThumbnailCache.remove(tab.id)
@@ -839,6 +863,20 @@ class BrowserActivity : AppCompatActivity() {
                 refreshTabOverview()
             }
 
+            override fun onPermissionRequest(tab: Tab, request: PermissionRequest) {
+                handleSiteMediaPermission(tab, request)
+            }
+
+            override fun onPermissionRequestCanceled(tab: Tab, request: PermissionRequest) {
+                siteMediaPermissionCoordinator.cancel(request)
+                if (pendingSiteMediaPermissionRequest === request) {
+                    pendingSiteMediaPermissionDialog?.dismiss()
+                    pendingSiteMediaPermissionDialog = null
+                    pendingSiteMediaPermissionRequest = null
+                    pendingSiteMediaPermissionTabId = null
+                }
+            }
+
             override fun onShowFileChooser(
                 tab: Tab,
                 callback: ValueCallback<Array<Uri>>?,
@@ -869,6 +907,59 @@ class BrowserActivity : AppCompatActivity() {
                 }
                 .show()
         }.attach(w)
+    }
+
+    private fun handleSiteMediaPermission(tab: Tab, request: PermissionRequest) {
+        val prompt = siteMediaPermissionCoordinator.begin(tab.id, request) { permission ->
+            checkSelfPermission(permission) == PackageManager.PERMISSION_GRANTED
+        } ?: run {
+            toast("来源不安全、资源不支持，或已有权限请求正在处理")
+            return
+        }
+
+        pendingSiteMediaPermissionRequest = request
+        pendingSiteMediaPermissionTabId = tab.id
+        val dialog = AlertDialog.Builder(this)
+            .setTitle("网站权限请求")
+            .setMessage(
+                "${prompt.origin} 请求使用：${prompt.labels.joinToString("、")}。" +
+                    "\n\n只有此请求列出的资源会被授权；Android 系统权限也必须允许。" +
+                    "\n\n枯山不会自动允许其他网站访问摄像头或麦克风。"
+            )
+            .setNegativeButton("拒绝") { _, _ ->
+                siteMediaPermissionCoordinator.deny()
+                pendingSiteMediaPermissionRequest = null
+                pendingSiteMediaPermissionTabId = null
+            }
+            .setPositiveButton("继续") { _, _ ->
+                if (prompt.androidPermissionsToRequest.isEmpty()) {
+                    siteMediaPermissionCoordinator.complete(emptySet())
+                    pendingSiteMediaPermissionRequest = null
+                    pendingSiteMediaPermissionTabId = null
+                } else {
+                    try {
+                        mediaPermissionLauncher.launch(prompt.androidPermissionsToRequest)
+                    } catch (_: Exception) {
+                        siteMediaPermissionCoordinator.deny()
+                        pendingSiteMediaPermissionRequest = null
+                        pendingSiteMediaPermissionTabId = null
+                        toast("无法请求 Android 系统权限")
+                    }
+                }
+            }
+            .setOnCancelListener {
+                siteMediaPermissionCoordinator.deny()
+                pendingSiteMediaPermissionRequest = null
+                pendingSiteMediaPermissionTabId = null
+            }
+            .create()
+        pendingSiteMediaPermissionDialog = dialog
+        dialog.setOnDismissListener {
+            if (pendingSiteMediaPermissionDialog === dialog) {
+                pendingSiteMediaPermissionDialog = null
+            }
+        }
+        dialog.show()
     }
 
     private val navigationController by lazy {
@@ -1239,6 +1330,11 @@ class BrowserActivity : AppCompatActivity() {
         floatingWorkspace.destroy()
         tabThumbnailCache.clear()
         fileChooserCoordinator.cancelPending()
+        siteMediaPermissionCoordinator.deny()
+        pendingSiteMediaPermissionDialog?.dismiss()
+        pendingSiteMediaPermissionDialog = null
+        pendingSiteMediaPermissionRequest = null
+        pendingSiteMediaPermissionTabId = null
         tabSessions.destroy()
         super.onDestroy()
     }
