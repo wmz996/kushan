@@ -546,7 +546,10 @@ class BrowserActivity : AppCompatActivity() {
             afterLoad = { view, url ->
                 afterLoad(view, url)
                 view.post {
-                    if (tabs.any { it.id == tab.id }) {
+                    if (
+                        tabs.any { it.id == tab.id } &&
+                        (tabPanel.visibility == View.VISIBLE || current?.id == tab.id)
+                    ) {
                         tabThumbnailCache.capture(tab.id, view)
                         if (tabPanel.visibility == View.VISIBLE) refreshTabOverview()
                     }
