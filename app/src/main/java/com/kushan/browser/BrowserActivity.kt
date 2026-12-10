@@ -833,6 +833,16 @@ class BrowserActivity : AppCompatActivity() {
         IncomingShareHandler.extractUrl(intent)?.let { newTab(it, true) }
     }
 
+
+    override fun onConfigurationChanged(newConfig: Configuration) {
+        super.onConfigurationChanged(newConfig)
+        if (workspaceController.mode == com.kushan.browser.workspace.WorkspaceMode.SPLIT) {
+            // The manifest handles orientation changes in this Activity, so rebuild
+            // the pane arrangement while reusing the same WebView instances.
+            showSplitWorkspace()
+        }
+    }
+
     override fun onBackPressed() {
         if (tabPanel.visibility == View.VISIBLE) {
             hideTabs()
