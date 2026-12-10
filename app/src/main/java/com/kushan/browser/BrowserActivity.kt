@@ -330,11 +330,13 @@ class BrowserActivity : AppCompatActivity() {
     }
 
     private fun focusSplitTab(tabId: Int) {
+        if (current?.id == tabId) return
         val tab = tabs.firstOrNull { it.id == tabId } ?: return
         if (!tabSessions.select(tab, preserveVisible = true)) return
         urlEdit.setText(displayUrl(tab.url))
         updateNav()
         (tabList.adapter as? TabAdapter)?.notifyDataSetChanged()
+        saveTabs()
     }
 
     private fun exitSplitWorkspace() {
@@ -349,7 +351,10 @@ class BrowserActivity : AppCompatActivity() {
     private fun clearSplitLayout() {
         val ids = renderedSplitIds.orEmpty()
         ids.forEach { id ->
-            if (tabs.any { it.id == id }) tabSessions.attachTo(id, container)
+            if (tabs.any { it.id == id }) {
+                tabSessions.webView(id).setOnTouchListener(null)
+                tabSessions.attachTo(id, container)
+            }
         }
         splitRoot?.let { container.removeView(it) }
         splitRoot = null
