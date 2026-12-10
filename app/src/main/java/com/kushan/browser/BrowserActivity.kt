@@ -283,6 +283,10 @@ class BrowserActivity : AppCompatActivity() {
     }
 
     private fun chooseSplitPartner(primary: Tab) {
+        if (workspaceController.mode == com.kushan.browser.workspace.WorkspaceMode.FLOATING) {
+            floatingWorkspace.exit()
+            workspaceController.setMode(com.kushan.browser.workspace.WorkspaceMode.TABS)
+        }
         if (tabs.size < 2) {
             toast("至少需要两个标签才能分屏")
             return
