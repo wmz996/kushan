@@ -213,13 +213,17 @@ object Sheets {
         items.forEach { item ->
             val preview = item.text.replace("\n", " ").take(90)
             view.addView(row(ctx, item.site + " · " + Time.stamp(item.createdAt), preview, null) {
-                showReplyDetail(activity, item)
+                showReplyDetail(activity, session, item)
             })
         }
         dialog = show(activity, ScrollView(ctx).apply { addView(view) })
     }
 
-    private fun showReplyDetail(activity: AppCompatActivity, item: CollectedReply) {
+    private fun showReplyDetail(
+        activity: AppCompatActivity,
+        session: BrowserSession,
+        item: CollectedReply
+    ) {
         val ctx = activity
         val text = TextView(ctx).apply {
             this.text = item.text
@@ -233,6 +237,9 @@ object Sheets {
             .setView(ScrollView(ctx).apply { addView(text) })
             .setPositiveButton("复制") { _, _ ->
                 copyToClipboard(ctx, item.text, "已复制")
+            }
+            .setNeutralButton("广播给所有窗格") { _, _ ->
+                session.broadcast(item.text)
             }
             .setNegativeButton("关闭", null)
             .show()
