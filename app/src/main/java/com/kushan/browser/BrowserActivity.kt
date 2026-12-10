@@ -236,6 +236,7 @@ class BrowserActivity : AppCompatActivity() {
     private fun closeTab(tab: Tab) {
         val wasCurrent = current === tab
         val wasFloating = workspaceController.mode == com.kushan.browser.workspace.WorkspaceMode.FLOATING
+        tabThumbnailCache.remove(tab.id)
         floatingWorkspace.removeTab(tab.id)
         val selected = tabSessions.close(tab, Prefs.HOME)
         if (tabs.none { it.id == tab.id }) workspaceController.removeTab(tab.id)
@@ -348,8 +349,9 @@ class BrowserActivity : AppCompatActivity() {
     }
 
     private fun showTabs() {
-        (tabList.adapter as? TabAdapter)?.notifyDataSetChanged()
+        refreshTabOverview()
         tabPanel.visibility = View.VISIBLE
+        captureMissingTabThumbnails()
     }
 
     private fun chooseSplitPartner(primary: Tab) {
