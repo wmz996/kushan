@@ -181,6 +181,7 @@ object Downloader {
             } catch (e: Exception) {
                 saved = null
             }
+            runCatching { DownloadsStore.add(ctx, rawName, url, saved) }
             val s = saved
             android.os.Handler(android.os.Looper.getMainLooper()).post { cb(s) }
         }
