@@ -121,23 +121,45 @@ class BookmarksActivity : AppCompatActivity() {
             }
         }
         append("")
-        val labels = arrayOf("全部书签", "＋ 新建文件夹", *ordered.map { it.name }.toTypedArray())
+        val labels = arrayOf("全部书签", "＋ 新建文件夹", "管理文件夹", *ordered.map { it.name }.toTypedArray())
         AlertDialog.Builder(this)
             .setTitle("选择文件夹")
             .setItems(labels) { _, which ->
                 when (which) {
                     0 -> { selectedFolderId = ""; reload() }
                     1 -> createFolder("")
+                    2 -> showFolderManager()
                     else -> {
-                        val folder = ordered[which - 2]
+                        val folder = ordered[which - 3]
                         selectedFolderId = folder.id
                         reload()
-                        showFolderActions(folder)
                     }
                 }
             }
             .setNegativeButton("取消", null)
             .show()
+    }
+
+    private fun showFolderManager() {
+        val folders = BookmarkFolders.all(this)
+        val ordered = mutableListOf<BookmarkFolder>()
+        val labels = mutableListOf<String>()
+        fun append(parent: String, depth: Int) {
+            folders.filter { it.parentId == parent }.forEach { folder ->
+                ordered.add(folder)
+                labels.add("　".repeat(depth) + folder.name)
+                append(folder.id, depth + 1)
+            }
+        }
+        append("", 0)
+        if (ordered.isEmpty()) {
+            Toast.makeText(this, "还没有文件夹", Toast.LENGTH_SHORT).show()
+            return
+        }
+        AlertDialog.Builder(this).setTitle("管理文件夹")
+            .setItems(labels.toTypedArray()) { _, which ->
+                ordered.getOrNull(which)?.let(::showFolderActions)
+            }.show()
     }
 
     private fun createFolder(parentId: String) {
