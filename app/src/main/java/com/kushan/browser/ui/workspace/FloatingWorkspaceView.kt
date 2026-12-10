@@ -29,7 +29,8 @@ class FloatingWorkspaceView(
     private val sessions: TabSessionController,
     private val state: FloatingWindowController,
     private val onFocused: (Tab) -> Unit,
-    private val onEmpty: () -> Unit
+    private val onEmpty: () -> Unit,
+    private val onChanged: () -> Unit = {}
 ) {
     private data class WindowViews(
         val root: FrameLayout,
@@ -59,6 +60,7 @@ class FloatingWorkspaceView(
         onFocused(tab)
         renderAll()
         updateVisibleTabs()
+        onChanged()
     }
 
     /** Rebuilds the floating views from persisted state after tabs are restored. */
@@ -82,6 +84,7 @@ class FloatingWorkspaceView(
         }
         onViewportChanged()
         updateVisibleTabs()
+        onChanged()
     }
 
     fun removeTab(tabId: Int) {
@@ -90,6 +93,7 @@ class FloatingWorkspaceView(
         state.removeTab(tabId)
         updateVisibleTabs()
         if (state.all.isEmpty()) onEmpty()
+        onChanged()
     }
 
     /** Leaves all tabs alive and returns their WebViews to the normal page container. */
@@ -104,6 +108,7 @@ class FloatingWorkspaceView(
         views.clear()
         state.clear()
         sessions.setVisibleTabs(sessions.current?.let { setOf(it.id) }.orEmpty())
+        onChanged()
     }
 
     fun onViewportChanged() {
@@ -115,6 +120,7 @@ class FloatingWorkspaceView(
             state.move(window.id, resized.x, resized.y, viewport)
         }
         renderAll()
+        onChanged()
     }
 
     /** Called before TabSessionController destroys its WebViews. */
@@ -207,10 +213,8 @@ class FloatingWorkspaceView(
         textSize = 21f
         gravity = Gravity.CENTER
         setTextColor(Color.WHITE)
-        background = android.util.TypedValue().let {
-            val value = android.util.TypedValue()
-            context.theme.resolveAttribute(android.R.attr.selectableItemBackground, value, true)
-            if (value.resourceId != 0) context.getDrawable(value.resourceId) else null
+        background = GradientDrawable().apply {
+            setColor(Color.rgb(55, 71, 79))
         }
         contentDescription = description
     }
@@ -223,12 +227,8 @@ class FloatingWorkspaceView(
         when (event.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
                 val window = state.all.firstOrNull { it.id == windowId } ?: return@OnTouchListener false
-                startX = event.rawX
-                startY = event.rawY
-                initialX = window.x
-                initialY = window.y
                 focus(windowId)
-                view.tag = DragOrigin(startX, startY, initialX, initialY)
+                view.tag = DragOrigin(event.rawX, event.rawY, window.x, window.y)
                 true
             }
             MotionEvent.ACTION_MOVE -> {
@@ -245,6 +245,7 @@ class FloatingWorkspaceView(
             }
             MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
                 view.tag = null
+                onChanged()
                 true
             }
             else -> false
@@ -272,6 +273,7 @@ class FloatingWorkspaceView(
             }
             MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
                 view.tag = null
+                onChanged()
                 true
             }
             else -> false
@@ -287,6 +289,7 @@ class FloatingWorkspaceView(
         val tab = sessions.tabs.firstOrNull { it.id == window.tabId } ?: return
         sessions.select(tab, preserveVisible = true)
         onFocused(tab)
+        onChanged()
         views[windowId]?.root?.bringToFront()
         renderAll()
     }
@@ -300,6 +303,7 @@ class FloatingWorkspaceView(
         }
         render(windowId)
         updateVisibleTabs()
+        onChanged()
     }
 
     private fun closeWindow(windowId: Long) {
@@ -312,6 +316,7 @@ class FloatingWorkspaceView(
         }
         updateVisibleTabs()
         if (state.all.isEmpty()) onEmpty()
+        onChanged()
     }
 
     private fun renderAll() {
