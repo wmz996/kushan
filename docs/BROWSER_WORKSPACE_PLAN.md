@@ -78,5 +78,5 @@
 
 - PR #1：分享链接接收、新窗口处理、错误提示和构建流程。
 - PR #2：凭据加密、会话备份隔离、下载重定向保护。
-- 本分支：已把 `Tab`、`TabRepository`、`TabSessionController` 迁入 `tabs` package；`WebViewHost`、`WebViewFactory` 迁入 `web` package。TabSessionController 协调标签元数据与 WebView 生命周期，WebViewHost 统一管理实例。分享解析、WebViewClient、WebChromeClient、页面状态协调、外部 Scheme 导航、WebView 下载事件和文件选择流程均已抽为独立类。应用切入后台时暂停全部 WebView，返回前台时恢复；前台切换标签不自动暂停后台 AI 页面。
+- 本分支：`Tab`、`TabRepository`、`TabSessionController` 已迁入 `tabs` package；`WebViewHost`、`WebViewFactory`、WebViewClient/WebChromeClient 适配器和页面状态协调已迁入 `web` package；分享解析和外部 Scheme 导航已迁入 `navigation` package；WebView 下载事件入口已迁入 `downloads` package；网页文件选择协调器已迁入 `files` package。TabSessionController 协调标签元数据与 WebView 生命周期，WebViewHost 统一管理实例。应用切入后台时暂停全部 WebView，返回前台时恢复；前台切换标签不自动暂停后台 AI 页面。
 - 任务总览、浮动窗口、并排、动态资源发现、HLS、存储统计、PWA 等仍是待实现功能。
