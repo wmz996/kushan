@@ -74,6 +74,20 @@ class TabRepository {
         return true
     }
 
+    /** Swap two tabs without crossing the pinned/unpinned boundary. */
+    fun swapTabs(firstTabId: Int, secondTabId: Int): Boolean {
+        if (firstTabId == secondTabId) return false
+        val firstIndex = mutableTabs.indexOfFirst { it.id == firstTabId }
+        val secondIndex = mutableTabs.indexOfFirst { it.id == secondTabId }
+        if (firstIndex < 0 || secondIndex < 0) return false
+        if (mutableTabs[firstIndex].isPinned != mutableTabs[secondIndex].isPinned) return false
+
+        val first = mutableTabs[firstIndex]
+        mutableTabs[firstIndex] = mutableTabs[secondIndex]
+        mutableTabs[secondIndex] = first
+        return true
+    }
+
     /** Removes a tab and returns its former index, or -1 if it was not present. */
     fun remove(tab: Tab): Int {
         val index = mutableTabs.indexOfFirst { it.id == tab.id }

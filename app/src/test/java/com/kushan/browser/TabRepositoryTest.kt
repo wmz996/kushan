@@ -208,6 +208,32 @@ class TabRepositoryTest {
     }
 
     @Test
+    fun swappingTabsChangesOrderButCannotCrossPinnedBoundary() {
+        val repository = TabRepository()
+        val first = repository.create()
+        val second = repository.create()
+        val third = repository.create()
+
+        assertTrue(repository.setPinned(second.id, true))
+        assertEquals(listOf(second, first, third), repository.tabs)
+        assertTrue(repository.swapTabs(first.id, third.id))
+        assertEquals(listOf(second, third, first), repository.tabs)
+        assertFalse(repository.swapTabs(second.id, third.id))
+        assertEquals(listOf(second, third, first), repository.tabs)
+    }
+
+    @Test
+    fun swappingUnknownOrIdenticalTabsIsRejected() {
+        val repository = TabRepository()
+        val first = repository.create()
+        val second = repository.create()
+
+        assertFalse(repository.swapTabs(first.id, 404))
+        assertFalse(repository.swapTabs(first.id, first.id))
+        assertEquals(listOf(first, second), repository.tabs)
+    }
+
+    @Test
     fun clearRemovesAllTabMetadataAndSelection() {
         val repository = TabRepository()
         val tab = repository.create()

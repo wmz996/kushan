@@ -54,6 +54,7 @@ import android.widget.Toast
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
+import androidx.recyclerview.widget.ItemTouchHelper
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import org.json.JSONArray
@@ -69,6 +70,7 @@ class BrowserActivity : AppCompatActivity() {
     private lateinit var tabSearch: EditText
     private lateinit var tabEmpty: TextView
     private lateinit var tabAdapter: TabOverviewAdapter
+    private lateinit var tabTouchHelper: ItemTouchHelper
     private val tabThumbnailCache = TabThumbnailCache()
     private lateinit var btnTabs: TextView
     private lateinit var btnDesktop: TextView
@@ -139,9 +141,41 @@ class BrowserActivity : AppCompatActivity() {
             onClose = ::closeTab,
             onRelease = ::confirmReleaseTab,
             onTogglePin = ::togglePinnedTab,
+            onSwapTabs = tabSessions::swapTabs,
+            canReorder = { tabSearch.text.isNullOrBlank() },
+            onStartDrag = { holder -> tabTouchHelper.startDrag(holder) },
+            onDragFinished = ::refreshTabs,
             displayUrl = ::displayUrl
         )
         tabList.adapter = tabAdapter
+        tabTouchHelper = ItemTouchHelper(object : ItemTouchHelper.SimpleCallback(
+            ItemTouchHelper.UP or ItemTouchHelper.DOWN,
+            0
+        ) {
+            override fun onMove(
+                recyclerView: RecyclerView,
+                viewHolder: RecyclerView.ViewHolder,
+                target: RecyclerView.ViewHolder
+            ): Boolean {
+                return tabAdapter.moveItem(
+                    viewHolder.bindingAdapterPosition,
+                    target.bindingAdapterPosition
+                )
+            }
+
+            override fun onSwiped(viewHolder: RecyclerView.ViewHolder, direction: Int) = Unit
+
+            override fun clearView(
+                recyclerView: RecyclerView,
+                viewHolder: RecyclerView.ViewHolder
+            ) {
+                super.clearView(recyclerView, viewHolder)
+                if (recyclerView === tabList && ::tabAdapter.isInitialized) {
+                    tabAdapter.finishDrag()
+                }
+            }
+        })
+        tabTouchHelper.attachToRecyclerView(tabList)
         tabList.addOnScrollListener(object : RecyclerView.OnScrollListener() {
             override fun onScrollStateChanged(recyclerView: RecyclerView, newState: Int) {
                 if (newState == RecyclerView.SCROLL_STATE_IDLE && tabPanel.visibility == View.VISIBLE) {

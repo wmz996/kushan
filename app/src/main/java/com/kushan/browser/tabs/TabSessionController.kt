@@ -164,6 +164,10 @@ class TabSessionController(
     fun setPinned(tabId: Int, pinned: Boolean): Boolean =
         repository.setPinned(tabId, pinned)
 
+    /** Reorder two tabs while preserving the pinned section boundary. */
+    fun swapTabs(firstTabId: Int, secondTabId: Int): Boolean =
+        repository.swapTabs(firstTabId, secondTabId)
+
     /**
      * Destroy a background WebView but keep its tab metadata and URL.
      * Current/visible pages are protected so split and floating workspaces are not broken.
