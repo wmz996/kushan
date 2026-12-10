@@ -964,8 +964,7 @@ class BrowserActivity : AppCompatActivity() {
                 7 -> newTab(Prefs.HOME, true)
                 8 -> {
                     val url = t?.url ?: ""
-                    if (Bookmarks.add(this, t?.title ?: "", url)) toast("已收藏")
-                    else toast("收藏失败或已存在")
+                    addBookmarkToFolder(t)
                 }
                 9 -> addQuick()
                 10 -> copy(t?.url ?: "")
@@ -978,6 +977,49 @@ class BrowserActivity : AppCompatActivity() {
             true
         }
         pop.show()
+    }
+
+    private fun addBookmarkToFolder(tab: Tab?) {
+        if (tab == null || !Util.isHttp(tab.url)) {
+            toast("当前页面不能收藏")
+            return
+        }
+        val folders = BookmarkFolders.all(this)
+        val labels = arrayOf("不分类", "＋ 新建文件夹", *folders.map { it.name }.toTypedArray())
+        AlertDialog.Builder(this)
+            .setTitle("收藏到")
+            .setItems(labels) { _, which ->
+                val folderId = when (which) {
+                    0 -> ""
+                    1 -> {
+                        val input = EditText(this).apply { hint = "文件夹名称" }
+                        AlertDialog.Builder(this).setTitle("新建文件夹").setView(input)
+                            .setNegativeButton("取消", null)
+                            .setPositiveButton("创建") { _, _ ->
+                                val folder = BookmarkFolders.create(this, input.text.toString())
+                                if (folder == null) {
+                                    toast("文件夹名称无效或已存在")
+                                } else {
+                                    saveBookmark(tab, folder.id)
+                                }
+                            }.show()
+                        return@setItems
+                    }
+                    else -> folders[which - 2].id
+                }
+                saveBookmark(tab, folderId)
+            }
+            .setNegativeButton("取消", null)
+            .show()
+    }
+
+    private fun saveBookmark(tab: Tab, folderId: String) {
+        if (Bookmarks.add(this, tab.title, tab.url)) {
+            BookmarkFolders.assign(this, tab.url, folderId)
+            toast("已收藏")
+        } else {
+            toast("收藏失败或已存在")
+        }
     }
 
     private fun copy(s: String) {
