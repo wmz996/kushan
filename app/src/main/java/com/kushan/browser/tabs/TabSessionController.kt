@@ -7,13 +7,6 @@ import android.view.View
 import android.view.ViewGroup
 import android.webkit.WebView
 
-enum class TabReleaseResult {
-    RELEASED,
-    ALREADY_RELEASED,
-    CURRENT_OR_VISIBLE,
-    NOT_FOUND
-}
-
 /**
  * Coordinates tab metadata with live WebView instances.
  * It owns visibility and attachment transitions without knowing workspace UI layout.
@@ -170,17 +163,26 @@ class TabSessionController(
      */
     fun releaseBackground(tabId: Int): TabReleaseResult {
         val tab = tabs.firstOrNull { it.id == tabId } ?: return TabReleaseResult.NOT_FOUND
-        if (current?.id == tabId || tabId in visibleTabIds) {
-            return TabReleaseResult.CURRENT_OR_VISIBLE
+        val result = TabReleasePolicy.evaluate(
+            tabId = tabId,
+            currentTabId = current?.id,
+            visibleTabIds = visibleTabIds,
+            isDiscarded = tab.isDiscarded,
+            hasLiveWebView = webViewHost.get(tabId) != null
+        )
+        when (result) {
+            TabReleaseResult.RELEASED -> {
+                webViewHost.destroy(tabId)
+                tab.isDiscarded = true
+            }
+            TabReleaseResult.ALREADY_RELEASED -> {
+                // Repair stale metadata when the runtime instance is already absent.
+                tab.isDiscarded = true
+            }
+            TabReleaseResult.CURRENT_OR_VISIBLE,
+            TabReleaseResult.NOT_FOUND -> Unit
         }
-        if (tab.isDiscarded || webViewHost.get(tabId) == null) {
-            tab.isDiscarded = true
-            return TabReleaseResult.ALREADY_RELEASED
-        }
-
-        webViewHost.destroy(tabId)
-        tab.isDiscarded = true
-        return TabReleaseResult.RELEASED
+        return result
     }
 
     private fun applyVisibility() {
