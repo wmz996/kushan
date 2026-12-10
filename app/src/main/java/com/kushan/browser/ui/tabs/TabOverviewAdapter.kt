@@ -25,7 +25,8 @@ class TabOverviewAdapter(
     private val onGroup: (Tab) -> Unit,
     private val onSplit: (Tab) -> Unit,
     private val onFloat: (Tab) -> Unit,
-    private val onClose: (Tab) -> Unit
+    private val onClose: (Tab) -> Unit,
+    private val displayUrl: (String) -> String = { it }
 ) : RecyclerView.Adapter<TabOverviewAdapter.ViewHolder>() {
 
     private var items: List<TabOverviewItem> = emptyList()
@@ -58,8 +59,13 @@ class TabOverviewAdapter(
         val tab = item.tab
         val host = hostLabel(tab.url)
 
-        holder.title.text = tab.title.ifBlank { host.ifBlank { "新标签页" } }
-        holder.url.text = tab.url.ifBlank { "空白标签页" }
+        val isHomePage = tab.url.startsWith("file:///android_asset/")
+        holder.title.text = tab.title.ifBlank {
+            host.ifBlank { if (isHomePage) "枯山首页" else "新标签页" }
+        }
+        holder.url.text = displayUrl(tab.url).ifBlank {
+            if (isHomePage) "枯山首页" else "空白标签页"
+        }
         holder.group.text = item.groupName?.let { "▾ $it" } ?: "＋ 添加分组"
         holder.state.text = when {
             item.isCurrent && item.isFloating -> "当前 · 浮窗"
