@@ -25,6 +25,12 @@
         android:usesCleartextTraffic="true">
 
         <activity
+            android:name=".IncognitoActivity"
+            android:process=":incognito"
+            android:exported="false"
+            android:theme="@style/Theme.Kushan" />
+
+        <activity
             android:name=".BrowserActivity"
             android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboardHidden|uiMode"
             android:exported="true"
