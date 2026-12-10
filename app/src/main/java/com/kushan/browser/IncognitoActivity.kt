@@ -19,6 +19,7 @@ import android.widget.LinearLayout
 import android.widget.ProgressBar
 import android.widget.Toast
 import androidx.appcompat.app.AppCompatActivity
+import com.kushan.browser.navigation.AddressInputResolver
 
 /**
  * Private browsing runs in :incognito, whose WebView data directory is isolated
