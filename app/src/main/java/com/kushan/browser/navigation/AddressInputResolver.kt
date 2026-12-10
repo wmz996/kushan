@@ -35,7 +35,7 @@ class AddressInputResolver(
         val SCHEME_PREFIX = Regex("^[a-zA-Z][a-zA-Z0-9+.-]*://")
         val LOCALHOST = Regex("^localhost(:\\d+)?(/.*)?$", RegexOption.IGNORE_CASE)
         val IPV4_LIKE = Regex("^\\d{1,3}(\\.\\d{1,3}){3}(:\\d+)?(/.*)?$")
-        val DOMAIN_LIKE = Regex("^[\\w-]+(\\.[\\w-])+(/.*|:\\d+.*)?$")
+        val DOMAIN_LIKE = Regex("^[\\w-]+(\\.[\\w-]+)+(/.*|:\\d+.*)?$")
 
         const val BAIDU_SEARCH = "https://www.baidu.com/s?wd="
         const val GOOGLE_SEARCH = "https://www.google.com/search?q="

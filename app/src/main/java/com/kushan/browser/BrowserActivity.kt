@@ -17,6 +17,7 @@ import com.kushan.browser.downloads.BrowserDownloadHandler
 import com.kushan.browser.files.FileChooserCoordinator
 import com.kushan.browser.navigation.IncomingShareHandler
 import com.kushan.browser.navigation.NavigationController
+import com.kushan.browser.navigation.AddressInputResolver
 import com.kushan.browser.privacy.SitePermissionPromptController
 import com.kushan.browser.web.BrowserChromeCallbacks
 import com.kushan.browser.web.BrowserPageCoordinator
@@ -95,6 +96,10 @@ class BrowserActivity : AppCompatActivity() {
     private var desktop = true
 
     private val fileChooserCoordinator = FileChooserCoordinator()
+    private val addressInputResolver = AddressInputResolver(
+        searchEngine = { Prefs.searchEngine },
+        encodeQuery = { Uri.encode(it) }
+    )
     private lateinit var sitePermissionPromptController: SitePermissionPromptController
     private val filePicker = registerForActivityResult(
         ActivityResultContracts.StartActivityForResult()
@@ -867,30 +872,10 @@ class BrowserActivity : AppCompatActivity() {
         if (u.startsWith(Prefs.HOME) || u.startsWith("file:///android_asset")) "" else u
 
     private fun navigate(input: String) {
-        val q = input.trim()
-        if (q.isEmpty()) return
-        val t = current ?: newTab(Prefs.HOME)
-        val url = if (looksUrl(q)) q else searchUrl(q)
-        t.web.loadUrl(url)
+        val target = addressInputResolver.resolve(input) ?: return
+        val tab = current ?: newTab(Prefs.HOME)
+        tab.web.loadUrl(target)
         urlEdit.clearFocus()
-    }
-
-    private fun looksUrl(s: String): Boolean {
-        if (Regex("^[a-zA-Z][a-zA-Z0-9+.-]*://").containsMatchIn(s)) return true
-        if (Regex("^localhost(:\\d+)?(/.*)?$", RegexOption.IGNORE_CASE).matches(s)) return true
-        if (Regex("^\\d{1,3}(\\.\\d{1,3}){3}(:\\d+)?(/.*)?$").matches(s)) return true
-        return Regex("^[\\w-]+(\\.[\\w-]+)+(/.*|:\\d+.*)?$").matches(s) && !s.contains(' ')
-    }
-
-    private fun searchUrl(q: String): String {
-        val e = Prefs.searchEngine
-        val base = when (e) {
-            "baidu" -> "https://www.baidu.com/s?wd="
-            "google" -> "https://www.google.com/search?q="
-            "ddg" -> "https://duckduckgo.com/?q="
-            else -> "https://www.bing.com/search?q="
-        }
-        return base + Uri.encode(q)
     }
 
     private fun reload() {
