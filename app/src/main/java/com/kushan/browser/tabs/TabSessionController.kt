@@ -1,6 +1,5 @@
 package com.kushan.browser.tabs
 
-import com.kushan.browser.web.WebViewFactory
 import com.kushan.browser.web.WebViewHost
 
 import android.content.Context
@@ -29,9 +28,18 @@ class TabSessionController(
 
     fun webView(tabId: Int): WebView = webViewHost.require(tabId)
 
-    fun create(url: String, select: Boolean = true): Tab {
-        val tab = repository.create()
+    fun create(url: String, select: Boolean = true): Tab =
+        createTab(url, select, restoredId = null, title = "")
+
+    private fun createTab(
+        url: String,
+        select: Boolean,
+        restoredId: Int?,
+        title: String
+    ): Tab {
+        val tab = repository.create(restoredId)
         try {
+            tab.title = title
             val webView = webViewHost.create(tab.id, desktopMode())
             configureWebView(tab, webView)
             webViewHost.attach(container, tab.id)
@@ -41,6 +49,31 @@ class TabSessionController(
         } catch (error: Exception) {
             webViewHost.destroy(tab.id)
             repository.remove(tab)
+            throw error
+        }
+    }
+
+    /** Restores stable tab IDs first, then selects the last selected surviving tab. */
+    fun restoreSession(serialized: String, limit: Int = 8): Boolean {
+        check(tabs.isEmpty()) { "A session can only be restored into an empty controller" }
+        val snapshot = repository.parseSession(serialized, limit)
+        if (snapshot.tabs.isEmpty()) return false
+
+        try {
+            snapshot.tabs.forEach { entry ->
+                createTab(
+                    url = entry.url,
+                    select = false,
+                    restoredId = entry.id,
+                    title = entry.title
+                )
+            }
+            val selected = tabs.firstOrNull { it.id == snapshot.currentTabId } ?: tabs.first()
+            select(selected)
+            return true
+        } catch (error: Exception) {
+            webViewHost.destroyAll()
+            repository.clear()
             throw error
         }
     }
@@ -79,10 +112,7 @@ class TabSessionController(
         return current
     }
 
-    fun serializeUrls(): String = repository.serializeUrls()
-
-    fun restoreUrls(serialized: String, limit: Int = 8): List<String> =
-        repository.restoreUrls(serialized, limit)
+    fun serializeSession(): String = repository.serializeSession()
 
     fun pauseAll() = webViewHost.pauseAll()
 
