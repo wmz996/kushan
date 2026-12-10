@@ -236,8 +236,8 @@ class BrowserActivity : AppCompatActivity() {
     @SuppressLint("SetJavaScriptEnabled")
     private fun hook(tab: Tab) {
         val w = tab.web
-        w.webViewClient = object : WebViewClient() {
-            override fun onPageStarted(view: WebView?, url: String?, favicon: android.graphics.Bitmap?) {
+        w.webViewClient = BrowserWebViewClient(tab, object : BrowserPageCallbacks {
+            override fun onPageStarted(tab: Tab, url: String?) {
                 tab.url = url ?: tab.url
                 if (tab === current) {
                     progress.visibility = View.VISIBLE
@@ -246,8 +246,7 @@ class BrowserActivity : AppCompatActivity() {
                 }
             }
 
-            override fun onPageFinished(view: WebView?, url: String?) {
-                if (view == null) return
+            override fun onPageFinished(tab: Tab, view: WebView, url: String?) {
                 tab.url = url ?: tab.url
                 tab.title = view.title ?: ""
                 if (tab === current) {
@@ -262,64 +261,42 @@ class BrowserActivity : AppCompatActivity() {
                 (tabList.adapter as? TabAdapter)?.notifyDataSetChanged()
             }
 
-            override fun onPageCommitVisible(view: WebView?, url: String?) {
-                if (view != null && desktop && !isAsset(tab.url)) Web.applyDesktop(view)
+            override fun onPageCommitVisible(tab: Tab, view: WebView) {
+                if (desktop && !isAsset(tab.url)) Web.applyDesktop(view)
             }
 
-            override fun onReceivedError(
-                view: WebView?,
-                request: WebResourceRequest?,
-                error: android.webkit.WebResourceError?
-            ) {
-                if (request?.isForMainFrame == true && tab === current) {
-                    val detail = "网页加载失败：${error?.errorCode ?: "未知"} ${error?.description ?: ""}"
-                    toast(detail)
+            override fun onMainFrameError(tab: Tab, errorCode: Int, description: CharSequence?) {
+                if (tab === current) {
+                    toast("网页加载失败：$errorCode ${description ?: ""}")
                 }
             }
 
-            override fun onReceivedHttpError(
-                view: WebView?,
-                request: WebResourceRequest?,
-                errorResponse: android.webkit.WebResourceResponse?
-            ) {
-                if (request?.isForMainFrame == true && tab === current) {
-                    toast("网页返回 HTTP ${errorResponse?.statusCode ?: "错误"}")
-                }
+            override fun onMainFrameHttpError(tab: Tab, statusCode: Int) {
+                if (tab === current) toast("网页返回 HTTP $statusCode")
             }
 
-            override fun onReceivedSslError(
-                view: WebView?,
-                handler: SslErrorHandler?,
-                error: android.net.http.SslError?
-            ) {
-                handler?.cancel()
+            override fun onSslError(tab: Tab) {
                 if (tab === current) toast("网站证书验证失败，已阻止连接")
             }
 
-            override fun shouldOverrideUrlLoading(
-                view: WebView?, request: WebResourceRequest?
-            ): Boolean = intercept(request?.url?.toString())
+            override fun shouldOverrideUrl(url: String?): Boolean =
+                navigationController.shouldOverride(url)
+        })
 
-            @Deprecated("old")
-            override fun shouldOverrideUrlLoading(view: WebView?, url: String?): Boolean =
-                intercept(url)
-        }
-
-        w.webChromeClient = object : WebChromeClient() {
+        w.webChromeClient = BrowserWebChromeClient(tab, object : BrowserChromeCallbacks {
             override fun onCreateWindow(
-                view: WebView?,
-                isDialog: Boolean,
+                tab: Tab,
                 isUserGesture: Boolean,
-                resultMsg: Message?
+                resultMessage: Message?
             ): Boolean {
-                if (!isUserGesture || resultMsg == null) return false
+                if (!isUserGesture || resultMessage == null) return false
                 val child = newTab("about:blank", select = true)
-                val transport = resultMsg.obj as? WebView.WebViewTransport ?: run {
+                val transport = resultMessage.obj as? WebView.WebViewTransport ?: run {
                     closeTab(child)
                     return false
                 }
                 transport.webView = child.web
-                resultMsg.sendToTarget()
+                resultMessage.sendToTarget()
                 hideTabs()
                 return true
             }
@@ -329,39 +306,42 @@ class BrowserActivity : AppCompatActivity() {
                 closeTab(child)
             }
 
-            override fun onProgressChanged(view: WebView?, newProgress: Int) {
+            override fun onProgressChanged(tab: Tab, progressValue: Int) {
                 if (tab === current) {
-                    progress.progress = newProgress
-                    progress.visibility = if (newProgress >= 100) View.GONE else View.VISIBLE
+                    progress.progress = progressValue
+                    progress.visibility = if (progressValue >= 100) View.GONE else View.VISIBLE
                 }
             }
 
-            override fun onReceivedTitle(view: WebView?, title: String?) {
+            override fun onReceivedTitle(tab: Tab, title: String?) {
                 tab.title = title ?: ""
                 (tabList.adapter as? TabAdapter)?.notifyDataSetChanged()
             }
 
             override fun onShowFileChooser(
-                view: WebView?,
+                tab: Tab,
                 callback: ValueCallback<Array<Uri>>?,
-                params: FileChooserParams?
+                params: WebChromeClient.FileChooserParams?
             ): Boolean {
                 fileCb?.onReceiveValue(null)
                 fileCb = callback
                 return try {
-                    val i = Intent(Intent.ACTION_GET_CONTENT).apply {
+                    val pickerIntent = Intent(Intent.ACTION_GET_CONTENT).apply {
                         addCategory(Intent.CATEGORY_OPENABLE)
                         type = "*/*"
-                        putExtra(Intent.EXTRA_ALLOW_MULTIPLE, params?.mode == FileChooserParams.MODE_OPEN_MULTIPLE)
+                        putExtra(
+                            Intent.EXTRA_ALLOW_MULTIPLE,
+                            params?.mode == WebChromeClient.FileChooserParams.MODE_OPEN_MULTIPLE
+                        )
                     }
-                    filePicker.launch(Intent.createChooser(i, "选择文件"))
+                    filePicker.launch(Intent.createChooser(pickerIntent, "选择文件"))
                     true
                 } catch (e: Exception) {
                     fileCb = null
                     false
                 }
             }
-        }
+        })
 
         w.setDownloadListener { url, _, contentDisposition, mime, _ ->
             val name = Util.fileName(url, Util.extOf(url, mime))
@@ -379,23 +359,8 @@ class BrowserActivity : AppCompatActivity() {
         }
     }
 
-    private fun intercept(url: String?): Boolean {
-        val u = url ?: return false
-        if (Util.isHttp(u) || u.startsWith("file:")) return false
-        if (u.startsWith("intent:")) {
-            try {
-                val i = Intent.parseUri(u, Intent.URI_INTENT_SCHEME)
-                startActivity(i)
-                return true
-            } catch (e: Exception) {
-            }
-        }
-        return try {
-            startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(u)))
-            true
-        } catch (e: Exception) {
-            true
-        }
+    private val navigationController by lazy {
+        NavigationController { externalIntent -> startActivity(externalIntent) }
     }
 
     private fun afterLoad(view: WebView, url: String) {
