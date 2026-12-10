@@ -411,11 +411,15 @@ class BrowserSession(private val activity: Activity) : WebHost.Callbacks {
         if (isFocusedTab(tabId)) notify { it.onProgress(progress) }
     }
 
-    override fun onNewWindowRequest(tabId: String, transport: WebView.WebViewTransport): Boolean {
+    override fun onNewWindowRequest(
+        tabId: String,
+        transport: WebView.WebViewTransport,
+        message: android.os.Message
+    ): Boolean {
         val tab = openTab("")
         val web = host.create(tab.id)
         transport.webView = web
-        transport.sendToTarget()
+        message.sendToTarget()
         notify { it.onMessage("新窗口已在后台打开，可在标签页里切换") }
         return true
     }

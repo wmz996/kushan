@@ -23,6 +23,8 @@ class PaneCell(context: Context, var index: Int) : LinearLayout(context) {
     private val closeView: TextView
     private val emptyHint: TextView
 
+    private val d: (Int) -> Int = { context.dp(it) }
+
     var onFocusRequest: ((Int) -> Unit)? = null
     var onClose: ((Int) -> Unit)? = null
     var onEmptyClick: ((Int) -> Unit)? = null
@@ -35,28 +37,28 @@ class PaneCell(context: Context, var index: Int) : LinearLayout(context) {
         header = LinearLayout(context).apply {
             orientation = HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            setPadding(dp(8), 0, dp(2), 0)
+            setPadding(d(8), 0, d(2), 0)
             setBackgroundColor(Palette.surface)
         }
         dot = View(context).apply { background = context.roundBg(Palette.textDim, 3) }
-        header.addView(dot, LayoutParams(dp(6), dp(6)).apply { marginEnd = dp(6) })
+        header.addView(dot, LinearLayout.LayoutParams(d(6), d(6)).apply { marginEnd = d(6) })
 
         titleView = context.textView("", 11f, Palette.text, true).apply {
             maxLines = 1
             ellipsize = android.text.TextUtils.TruncateAt.END
         }
-        header.addView(titleView, LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f))
+        header.addView(titleView, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
 
         statusView = context.textView("", 10f, Palette.textDim).apply { maxLines = 1 }
-        header.addView(statusView, LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT).apply { marginEnd = dp(6) })
+        header.addView(statusView, LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { marginEnd = d(6) })
 
         closeView = context.textView("×", 15f, Palette.textDim).apply {
             gravity = Gravity.CENTER
             setOnClickListener { onClose?.invoke(index) }
         }
-        header.addView(closeView, LayoutParams(dp(26), dp(26)))
+        header.addView(closeView, LinearLayout.LayoutParams(d(26), d(26)))
 
-        addView(header, LayoutParams(LayoutParams.MATCH_PARENT, dp(30)))
+        addView(header, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, d(30)))
 
         content = FrameLayout(context).apply { setBackgroundColor(Palette.bg) }
 
@@ -70,7 +72,7 @@ class PaneCell(context: Context, var index: Int) : LinearLayout(context) {
         val body = FrameLayout(context)
         body.addView(content, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
         body.addView(emptyHint, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
-        addView(body, LayoutParams(LayoutParams.MATCH_PARENT, 0, 1f))
+        addView(body, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f))
     }
 
     fun bind(

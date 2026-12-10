@@ -38,7 +38,7 @@ class WebHost(
         fun onPageStarted(tabId: String, url: String)
         fun onPageFinished(tabId: String, url: String, title: String)
         fun onProgress(tabId: String, progress: Int)
-        fun onNewWindowRequest(tabId: String, transport: WebView.WebViewTransport): Boolean
+        fun onNewWindowRequest(tabId: String, transport: WebView.WebViewTransport, message: Message): Boolean
         fun onDownloadRequest(url: String, userAgent: String, contentDisposition: String, mime: String)
         fun onFileChooser(callback: ValueCallback<Array<Uri>>): Boolean
         fun onRenderProcessGone(tabId: String)
@@ -247,7 +247,7 @@ class WebHost(
             resultMsg: Message
         ): Boolean {
             val transport = resultMsg.obj as? WebView.WebViewTransport ?: return false
-            return callbacks.onNewWindowRequest(tabId, transport)
+            return callbacks.onNewWindowRequest(tabId, transport, resultMsg)
         }
 
         override fun onShowFileChooser(

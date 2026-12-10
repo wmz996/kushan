@@ -59,7 +59,7 @@ class BrowserScreen(
         forwardButton = ctx.iconButton("›") { session.goForward() }
 
         address = EditText(ctx).apply {
-            singleLine = true
+            isSingleLine = true
             maxLines = 1
             setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 13f)
             setTextColor(Palette.text)
@@ -117,7 +117,7 @@ class BrowserScreen(
             gravity = Gravity.CENTER_VERTICAL
         }
         broadcastInput = EditText(ctx).apply {
-            singleLine = true
+            isSingleLine = true
             maxLines = 1
             setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 12f)
             setTextColor(Palette.text)
