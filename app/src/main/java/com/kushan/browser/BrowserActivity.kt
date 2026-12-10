@@ -3,6 +3,7 @@ package com.kushan.browser
 import com.kushan.browser.tabs.Tab
 import com.kushan.browser.tabs.TabSessionController
 import com.kushan.browser.workspace.WorkspaceController
+import com.kushan.browser.ui.workspace.WorkspaceDialogs
 import com.kushan.browser.downloads.BrowserDownloadHandler
 import com.kushan.browser.files.FileChooserCoordinator
 import com.kushan.browser.navigation.IncomingShareHandler
@@ -62,6 +63,7 @@ class BrowserActivity : AppCompatActivity() {
 
     private lateinit var tabSessions: TabSessionController
     private val workspaceController = WorkspaceController()
+    private lateinit var workspaceDialogs: WorkspaceDialogs
     private var isRestoringSession = false
     private val tabs: List<Tab> get() = tabSessions.tabs
     private val current: Tab? get() = tabSessions.current
@@ -84,6 +86,7 @@ class BrowserActivity : AppCompatActivity() {
 
         container = findViewById(R.id.web_container)
         tabSessions = TabSessionController(this, container, { desktop }, ::hook)
+        workspaceDialogs = WorkspaceDialogs(this, workspaceController) { refreshTabs() }
         urlEdit = findViewById(R.id.url_edit)
         progress = findViewById(R.id.progress)
         tabPanel = findViewById(R.id.tab_panel)
@@ -106,6 +109,7 @@ class BrowserActivity : AppCompatActivity() {
         findViewById<TextView>(R.id.btn_more).setOnClickListener { showMenu(anchorMore = true) }
         findViewById<TextView>(R.id.btn_close_tabs).setOnClickListener { hideTabs() }
         findViewById<TextView>(R.id.btn_new_tab).setOnClickListener { newTab(Prefs.HOME, select = true); hideTabs() }
+        findViewById<TextView>(R.id.btn_manage_groups).setOnClickListener { workspaceDialogs.showGroupManager() }
 
         urlEdit.setOnEditorActionListener { _, actionId, _ ->
             if (actionId == EditorInfo.IME_ACTION_GO || actionId == EditorInfo.IME_ACTION_DONE) {
@@ -216,6 +220,7 @@ class BrowserActivity : AppCompatActivity() {
         inner class VH(v: View) : RecyclerView.ViewHolder(v) {
             val title: TextView = v.findViewById(R.id.tab_title)
             val url: TextView = v.findViewById(R.id.tab_url)
+            val group: TextView = v.findViewById(R.id.tab_group)
             val close: TextView = v.findViewById(R.id.tab_close)
         }
 
@@ -228,6 +233,13 @@ class BrowserActivity : AppCompatActivity() {
             val t = tabs[position]
             h.title.text = t.title.ifBlank { Util.host(t.url).ifBlank { "新标签页" } }
             h.url.text = t.url
+            val groupName = workspaceController.groupForTab(t.id)?.let { groupId ->
+                workspaceController.groups.firstOrNull { it.id == groupId }?.name
+            }
+            h.group.text = groupName?.let { "▾ " + it } ?: "＋ 添加分组"
+            h.group.setOnClickListener {
+                workspaceDialogs.showTabGroupPicker(t.id)
+            }
             h.title.setTextColor(
                 if (t === current) Color.parseColor("#6FD3B6") else Color.parseColor("#E8EDEA")
             )
