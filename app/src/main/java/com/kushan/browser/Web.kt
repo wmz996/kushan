@@ -61,7 +61,14 @@ object Web {
         s.blockNetworkImage = false
         s.javaScriptCanOpenWindowsAutomatically = false
         s.setSupportMultipleWindows(true)
-        s.userAgentString = uaFor(desktop)
+        s.userAgentString = if (Prefs.ua.isNotBlank()) {
+            Prefs.ua
+        } else if (desktop) {
+            UA_DESKTOP
+        } else {
+            // Keep the installed WebView/Chrome build token, but remove the WebView marker.
+            s.userAgentString.replace("; wv", "").replace(" Version/4.0", "")
+        }
         try {
             s.forceDark = WebSettings.FORCE_DARK_OFF
         } catch (e: Throwable) {
