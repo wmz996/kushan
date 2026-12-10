@@ -616,7 +616,7 @@ class BrowserActivity : AppCompatActivity() {
                 // Mark previews stale after navigation; draw only for visible search results.
                 tabThumbnailCache.remove(tab.id)
                 val isVisibleResult = tabPanel.visibility == View.VISIBLE &&
-                    filteredTabsForOverview().any { it.id == tab.id }
+                    visibleTabsForPreviews().any { it.id == tab.id }
                 if (isVisibleResult) {
                     view.post {
                         if (
