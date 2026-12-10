@@ -9,6 +9,7 @@ import android.webkit.ValueCallback
 import android.webkit.WebChromeClient
 import android.webkit.WebView
 import android.webkit.PermissionRequest
+import android.webkit.GeolocationPermissions
 
 interface BrowserChromeCallbacks {
     fun onCreateWindow(tab: Tab, isUserGesture: Boolean, resultMessage: Message?): Boolean
@@ -18,6 +19,8 @@ interface BrowserChromeCallbacks {
     fun onReceivedIcon(tab: Tab, icon: Bitmap?)
     fun onPermissionRequest(tab: Tab, request: PermissionRequest)
     fun onPermissionRequestCanceled(tab: Tab, request: PermissionRequest)
+    fun onGeolocationPermissionsShowPrompt(tab: Tab, origin: String?, callback: GeolocationPermissions.Callback?)
+    fun onGeolocationPermissionsHidePrompt()
     fun onShowFileChooser(tab: Tab, callback: ValueCallback<Array<Uri>>?, params: WebChromeClient.FileChooserParams?): Boolean
 }
 
@@ -35,6 +38,12 @@ class BrowserWebChromeClient(
         callbacks.onPermissionRequest(tab, request)
     override fun onPermissionRequestCanceled(request: PermissionRequest) =
         callbacks.onPermissionRequestCanceled(tab, request)
+    override fun onGeolocationPermissionsShowPrompt(
+        origin: String?,
+        callback: GeolocationPermissions.Callback?
+    ) = callbacks.onGeolocationPermissionsShowPrompt(tab, origin, callback)
+    override fun onGeolocationPermissionsHidePrompt() =
+        callbacks.onGeolocationPermissionsHidePrompt()
     override fun onShowFileChooser(view: WebView?, filePathCallback: ValueCallback<Array<Uri>>?, fileChooserParams: FileChooserParams?): Boolean =
         callbacks.onShowFileChooser(tab, filePathCallback, fileChooserParams)
 }

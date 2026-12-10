@@ -1,8 +1,5 @@
 package com.kushan.browser.privacy
 
-import java.net.URI
-import java.util.Locale
-
 data class SiteMediaPermissionPlan(
     val origin: String,
     val permissionByResource: Map<String, String>,
@@ -37,25 +34,13 @@ object SiteMediaPermissionPolicy {
     )
 
     fun createPlan(originValue: String, requestedResources: List<String>): SiteMediaPermissionPlan? {
-        val origin = runCatching { URI(originValue) }.getOrNull() ?: return null
-        val scheme = origin.scheme?.lowercase(Locale.ROOT) ?: return null
-        val host = origin.host?.lowercase(Locale.ROOT) ?: return null
-        val isLoopback = host in setOf("localhost", "127.0.0.1", "::1", "[::1]")
-        val isSecure = scheme == "https" || (scheme == "http" && isLoopback)
-
-        if (!isSecure || origin.rawUserInfo != null ||
-            origin.rawQuery != null || origin.rawFragment != null ||
-            origin.rawPath !in setOf(null, "", "/")
-        ) {
-            return null
-        }
-
+        val origin = SiteOriginPolicy.normalizeSecureOrigin(originValue) ?: return null
         val resources = requestedResources.distinct()
         if (resources.isEmpty() || resources.any { it !in permissionByResource }) return null
 
         val permissionMap = resources.associateWith { permissionByResource.getValue(it) }
         return SiteMediaPermissionPlan(
-            origin = "${scheme}://${host}" + if (origin.port >= 0) ":${origin.port}" else "",
+            origin = origin,
             permissionByResource = permissionMap,
             labelByResource = labelByResource
         )
