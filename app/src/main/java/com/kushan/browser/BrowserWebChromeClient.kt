@@ -1,5 +1,7 @@
 package com.kushan.browser
 
+import com.kushan.browser.tabs.Tab
+
 import android.net.Uri
 import android.os.Message
 import android.webkit.ValueCallback
