@@ -477,7 +477,7 @@ class BrowserActivity : AppCompatActivity() {
         if (!tabSessions.select(tab, preserveVisible = true)) return
         urlEdit.setText(displayUrl(tab.url))
         updateNav()
-        (tabList.adapter as? TabAdapter)?.notifyDataSetChanged()
+        refreshTabOverview()
         saveTabs()
     }
 
@@ -533,7 +533,7 @@ class BrowserActivity : AppCompatActivity() {
                 override fun updateNavigation() = this@BrowserActivity.updateNav()
 
                 override fun refreshTabs() {
-                    (tabList.adapter as? TabAdapter)?.notifyDataSetChanged()
+                    refreshTabOverview()
                 }
 
                 override fun showMessage(message: String) = toast(message)
@@ -588,7 +588,7 @@ class BrowserActivity : AppCompatActivity() {
             override fun onReceivedTitle(tab: Tab, title: String?) {
                 tab.title = title ?: ""
                 floatingWorkspace.refreshTitle(tab)
-                (tabList.adapter as? TabAdapter)?.notifyDataSetChanged()
+                refreshTabOverview()
             }
 
             override fun onShowFileChooser(
