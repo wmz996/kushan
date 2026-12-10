@@ -19,6 +19,7 @@ data class TabOverviewItem(
     val isSplitPane: Boolean,
     val isFloating: Boolean,
     val isDiscarded: Boolean,
+    val isPinned: Boolean,
     val thumbnail: Bitmap?,
     val title: String = tab.title,
     val url: String = tab.url
@@ -32,6 +33,7 @@ class TabOverviewAdapter(
     private val onFloat: (Tab) -> Unit,
     private val onClose: (Tab) -> Unit,
     private val onRelease: (Tab) -> Unit,
+    private val onTogglePin: (Tab) -> Unit,
     private val displayUrl: (String) -> String = { it }
 ) : RecyclerView.Adapter<TabOverviewAdapter.ViewHolder>() {
 
@@ -60,6 +62,7 @@ class TabOverviewAdapter(
                     old.isSplitPane == new.isSplitPane &&
                     old.isFloating == new.isFloating &&
                     old.isDiscarded == new.isDiscarded &&
+                    old.isPinned == new.isPinned &&
                     old.thumbnail === new.thumbnail
             }
         })
@@ -102,7 +105,7 @@ class TabOverviewAdapter(
             if (isHomePage) "枯山首页" else "空白标签页"
         }
         holder.group.text = item.groupName?.let { "▾ $it" } ?: "＋ 添加分组"
-        holder.state.text = when {
+        val pageState = when {
             item.isDiscarded -> "已释放"
             item.isCurrent && item.isFloating -> "当前 · 浮窗"
             item.isCurrent && item.isSplitPane -> "当前 · 分屏"
@@ -111,6 +114,7 @@ class TabOverviewAdapter(
             item.isFloating -> "浮窗中"
             else -> "后台"
         }
+        holder.state.text = if (item.isPinned) "固定 · $pageState" else pageState
         holder.title.setTextColor(
             if (item.isCurrent) Color.rgb(111, 211, 182) else Color.rgb(232, 237, 234)
         )
@@ -128,6 +132,11 @@ class TabOverviewAdapter(
         holder.group.setOnClickListener { onGroup(tab) }
         holder.split.setOnClickListener { onSplit(tab) }
         holder.floating.setOnClickListener { onFloat(tab) }
+        holder.pin.text = if (item.isPinned) "取消固定" else "固定"
+        holder.pin.setTextColor(
+            if (item.isPinned) Color.rgb(111, 211, 182) else Color.rgb(174, 188, 187)
+        )
+        holder.pin.setOnClickListener { onTogglePin(tab) }
         holder.release.text = if (item.isDiscarded) "已释放" else "释放"
         holder.release.isEnabled = !item.isDiscarded
         holder.release.setTextColor(
@@ -155,6 +164,7 @@ class TabOverviewAdapter(
         val split: TextView = view.findViewById(R.id.tab_split)
         val floating: TextView = view.findViewById(R.id.tab_float)
         val release: TextView = view.findViewById(R.id.tab_release)
+        val pin: TextView = view.findViewById(R.id.tab_pin)
         val close: TextView = view.findViewById(R.id.tab_close)
     }
 }

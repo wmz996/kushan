@@ -78,7 +78,7 @@ Credentials → Android Keystore
 ## 当前已实现的拆分
 
 本阶段已从 `BrowserActivity` 抽出：
-- `TabRepository`：只管理标签元数据、顺序、选中、删除和版本化会话序列化/恢复，不持有 WebView；会话保存稳定标签 ID、标题、网址和当前标签 ID，并兼容旧版网址数组。
+- `TabRepository`：只管理标签元数据、顺序、选中、删除和版本化会话序列化/恢复，不持有 WebView；会话版本 4 保存稳定标签 ID、标题、网址、当前标签 ID、后台释放状态和固定状态，并兼容版本 2/3 与旧版网址数组。固定标签始终位于未固定标签之前，切换固定状态时保持各分区内部相对顺序。
 - `WebViewFactory`：统一创建 WebView 并应用基础配置。
 - `WebViewHost`：按 tab ID 管理 WebView 实例，统一创建、挂载、移除和销毁。
 - `TabSessionController`：协调 TabRepository 与 WebViewHost，统一处理标签创建、选择、关闭、会话恢复，以及所有 WebView 随 Activity 进入后台时的暂停、返回前台时的恢复和整体销毁；不依赖 Activity 或具体界面。
