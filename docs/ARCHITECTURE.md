@@ -87,8 +87,9 @@ Credentials → Android Keystore
 - `BrowserPageCoordinator`：管理页面开始/完成、标题/URL、加载进度、错误提示、夜间/桌面样式和历史记录事件；界面更新通过 `BrowserPageUi` 接口回调。
 - `NavigationController`：集中处理 HTTP(S)/file 内部导航与外部 Scheme 分流。
 - `BrowserDownloadHandler`：把 WebView 下载事件转换成下载请求，不负责下载 UI 或文件保存。
+- `FileChooserCoordinator`：持有待处理的网页文件选择回调，生成系统选择器 Intent 并把返回 URI 交回 WebView；Activity 只负责启动 Android Activity Result Launcher。
 
-当前仍有明确的过渡状态：这些新类暂时仍在根 package，后续按模块迁移 package；`BrowserActivity` 仍负责组装 UI 回调、文件选择器启动和下载确认 UI。下一步要抽离文件选择协调、下载用例和 WebView 内存生命周期；不能把当前拆分描述成已经完成全部模块化。
+当前仍有明确的过渡状态：这些新类暂时仍在根 package，后续按模块迁移 package；`BrowserActivity` 仍负责组装 UI 回调、启动系统选择器和下载确认 UI。下一步要抽离下载用例、窗口/工作区状态和 WebView 内存生命周期；不能把当前拆分描述成已经完成全部模块化。
 
 ## 数据与存储边界
 
