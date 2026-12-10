@@ -4,6 +4,7 @@ import com.kushan.browser.tabs.Tab
 import com.kushan.browser.tabs.TabSessionController
 import com.kushan.browser.workspace.WorkspaceController
 import com.kushan.browser.ui.workspace.WorkspaceDialogs
+import com.kushan.browser.ui.workspace.FloatingWorkspaceView
 import com.kushan.browser.downloads.BrowserDownloadHandler
 import com.kushan.browser.files.FileChooserCoordinator
 import com.kushan.browser.navigation.IncomingShareHandler
@@ -67,6 +68,7 @@ class BrowserActivity : AppCompatActivity() {
     private lateinit var tabSessions: TabSessionController
     private val workspaceController = WorkspaceController()
     private lateinit var workspaceDialogs: WorkspaceDialogs
+    private lateinit var floatingWorkspace: FloatingWorkspaceView
     private var splitRoot: LinearLayout? = null
     private var renderedSplitIds: List<Int>? = null
     private var isRestoringSession = false
@@ -100,6 +102,21 @@ class BrowserActivity : AppCompatActivity() {
         btnDesktop = findViewById(R.id.btn_desktop)
         btnMenu = findViewById(R.id.btn_menu)
         btnExitSplit = findViewById(R.id.btn_exit_split)
+        floatingWorkspace = FloatingWorkspaceView(
+            context = this,
+            container = container,
+            sessions = tabSessions,
+            state = workspaceController.floatingWindows,
+            onFocused = { tab ->
+                urlEdit.setText(displayUrl(tab.url))
+                updateNav()
+            },
+            onEmpty = {
+                workspaceController.setMode(com.kushan.browser.workspace.WorkspaceMode.TABS)
+                tabSessions.setVisibleTabs(current?.let { setOf(it.id) }.orEmpty())
+            },
+            onChanged = ::saveTabs
+        )
 
         tabList.layoutManager = LinearLayoutManager(this)
         tabList.adapter = TabAdapter()
@@ -156,9 +173,16 @@ class BrowserActivity : AppCompatActivity() {
     // ---------------- 标签 ----------------
 
     private fun newTab(url: String, select: Boolean = true): Tab {
-        if (workspaceController.mode == com.kushan.browser.workspace.WorkspaceMode.SPLIT) {
-            workspaceController.setMode(com.kushan.browser.workspace.WorkspaceMode.TABS)
-            clearSplitLayout()
+        when (workspaceController.mode) {
+            com.kushan.browser.workspace.WorkspaceMode.SPLIT -> {
+                clearSplitLayout()
+                workspaceController.setMode(com.kushan.browser.workspace.WorkspaceMode.TABS)
+            }
+            com.kushan.browser.workspace.WorkspaceMode.FLOATING -> {
+                floatingWorkspace.exit()
+                workspaceController.setMode(com.kushan.browser.workspace.WorkspaceMode.TABS)
+            }
+            else -> Unit
         }
         val tab = tabSessions.create(url, select)
         refreshTabs()
@@ -166,9 +190,18 @@ class BrowserActivity : AppCompatActivity() {
     }
 
     private fun select(tab: Tab, preserveSplit: Boolean = false) {
-        if (!preserveSplit && workspaceController.mode == com.kushan.browser.workspace.WorkspaceMode.SPLIT) {
-            workspaceController.setMode(com.kushan.browser.workspace.WorkspaceMode.TABS)
-            clearSplitLayout()
+        if (!preserveSplit) {
+            when (workspaceController.mode) {
+                com.kushan.browser.workspace.WorkspaceMode.SPLIT -> {
+                    clearSplitLayout()
+                    workspaceController.setMode(com.kushan.browser.workspace.WorkspaceMode.TABS)
+                }
+                com.kushan.browser.workspace.WorkspaceMode.FLOATING -> {
+                    floatingWorkspace.exit()
+                    workspaceController.setMode(com.kushan.browser.workspace.WorkspaceMode.TABS)
+                }
+                else -> Unit
+            }
         }
         tabSessions.select(tab, preserveVisible = preserveSplit)
         urlEdit.setText(displayUrl(tab.url))
@@ -179,12 +212,30 @@ class BrowserActivity : AppCompatActivity() {
 
     private fun closeTab(tab: Tab) {
         val wasCurrent = current === tab
+        val wasFloating = workspaceController.mode == com.kushan.browser.workspace.WorkspaceMode.FLOATING
+        floatingWorkspace.removeTab(tab.id)
         val selected = tabSessions.close(tab, Prefs.HOME)
         if (tabs.none { it.id == tab.id }) workspaceController.removeTab(tab.id)
         if (workspaceController.mode != com.kushan.browser.workspace.WorkspaceMode.SPLIT && splitRoot != null) {
             clearSplitLayout()
         }
-        if (wasCurrent && selected != null) select(selected)
+        if (wasCurrent && selected != null) {
+            if (wasFloating && workspaceController.mode == com.kushan.browser.workspace.WorkspaceMode.FLOATING) {
+                floatingWorkspace.open(selected)
+            } else {
+                select(selected)
+            }
+        }
+        refreshTabs()
+    }
+
+    private fun openFloating(tab: Tab) {
+        if (workspaceController.mode == com.kushan.browser.workspace.WorkspaceMode.SPLIT) {
+            exitSplitWorkspace()
+        }
+        workspaceController.setMode(com.kushan.browser.workspace.WorkspaceMode.FLOATING)
+        floatingWorkspace.open(tab)
+        hideTabs()
         refreshTabs()
     }
 
@@ -232,6 +283,10 @@ class BrowserActivity : AppCompatActivity() {
     }
 
     private fun chooseSplitPartner(primary: Tab) {
+        if (workspaceController.mode == com.kushan.browser.workspace.WorkspaceMode.FLOATING) {
+            floatingWorkspace.exit()
+            workspaceController.setMode(com.kushan.browser.workspace.WorkspaceMode.TABS)
+        }
         if (tabs.size < 2) {
             toast("至少需要两个标签才能分屏")
             return
@@ -249,17 +304,32 @@ class BrowserActivity : AppCompatActivity() {
     }
 
     private fun applyWorkspaceLayout() {
-        val splitIds = workspaceController.splitTabIds()
-        val splitIsValid = workspaceController.mode == com.kushan.browser.workspace.WorkspaceMode.SPLIT &&
-            splitIds.size == 2 && splitIds.all { id -> tabs.any { it.id == id } }
-        if (splitIsValid) {
-            showSplitWorkspace()
-        } else {
-            if (workspaceController.mode == com.kushan.browser.workspace.WorkspaceMode.SPLIT) {
-                workspaceController.setMode(com.kushan.browser.workspace.WorkspaceMode.TABS)
+        when (workspaceController.mode) {
+            com.kushan.browser.workspace.WorkspaceMode.SPLIT -> {
+                val splitIds = workspaceController.splitTabIds()
+                val splitIsValid = splitIds.size == 2 &&
+                    splitIds.all { id -> tabs.any { it.id == id } }
+                if (splitIsValid) {
+                    showSplitWorkspace()
+                } else {
+                    workspaceController.setMode(com.kushan.browser.workspace.WorkspaceMode.TABS)
+                    clearSplitLayout()
+                    tabSessions.setVisibleTabs(current?.let { setOf(it.id) }.orEmpty())
+                }
             }
-            clearSplitLayout()
-            tabSessions.setVisibleTabs(current?.let { setOf(it.id) }.orEmpty())
+            com.kushan.browser.workspace.WorkspaceMode.FLOATING -> {
+                clearSplitLayout()
+                if (workspaceController.floatingWindows.all.isEmpty()) {
+                    workspaceController.setMode(com.kushan.browser.workspace.WorkspaceMode.TABS)
+                    tabSessions.setVisibleTabs(current?.let { setOf(it.id) }.orEmpty())
+                } else {
+                    floatingWorkspace.restore(tabs)
+                }
+            }
+            com.kushan.browser.workspace.WorkspaceMode.TABS -> {
+                clearSplitLayout()
+                tabSessions.setVisibleTabs(current?.let { setOf(it.id) }.orEmpty())
+            }
         }
     }
 
@@ -376,6 +446,7 @@ class BrowserActivity : AppCompatActivity() {
             val url: TextView = v.findViewById(R.id.tab_url)
             val group: TextView = v.findViewById(R.id.tab_group)
             val split: TextView = v.findViewById(R.id.tab_split)
+            val floating: TextView = v.findViewById(R.id.tab_float)
             val close: TextView = v.findViewById(R.id.tab_close)
         }
 
@@ -403,6 +474,7 @@ class BrowserActivity : AppCompatActivity() {
                 hideTabs()
             }
             h.split.setOnClickListener { chooseSplitPartner(t) }
+            h.floating.setOnClickListener { openFloating(t) }
             h.close.setOnClickListener { closeTab(t) }
         }
     }
@@ -475,6 +547,7 @@ class BrowserActivity : AppCompatActivity() {
 
             override fun onReceivedTitle(tab: Tab, title: String?) {
                 tab.title = title ?: ""
+                floatingWorkspace.refreshTitle(tab)
                 (tabList.adapter as? TabAdapter)?.notifyDataSetChanged()
             }
 
@@ -836,10 +909,16 @@ class BrowserActivity : AppCompatActivity() {
 
     override fun onConfigurationChanged(newConfig: Configuration) {
         super.onConfigurationChanged(newConfig)
-        if (workspaceController.mode == com.kushan.browser.workspace.WorkspaceMode.SPLIT) {
-            // The manifest handles orientation changes in this Activity, so rebuild
-            // the pane arrangement while reusing the same WebView instances.
-            showSplitWorkspace()
+        when (workspaceController.mode) {
+            com.kushan.browser.workspace.WorkspaceMode.SPLIT -> {
+                // Rebuild pane arrangement while reusing the same WebView instances.
+                showSplitWorkspace()
+            }
+            com.kushan.browser.workspace.WorkspaceMode.FLOATING -> container.post {
+                // Wait until Android has applied the new content bounds after rotation.
+                floatingWorkspace.onViewportChanged()
+            }
+            else -> Unit
         }
     }
 
@@ -850,6 +929,12 @@ class BrowserActivity : AppCompatActivity() {
         }
         if (workspaceController.mode == com.kushan.browser.workspace.WorkspaceMode.SPLIT) {
             exitSplitWorkspace()
+            return
+        }
+        if (workspaceController.mode == com.kushan.browser.workspace.WorkspaceMode.FLOATING) {
+            floatingWorkspace.exit()
+            workspaceController.setMode(com.kushan.browser.workspace.WorkspaceMode.TABS)
+            refreshTabs()
             return
         }
         val t = current
@@ -863,6 +948,7 @@ class BrowserActivity : AppCompatActivity() {
 
     override fun onDestroy() {
         saveTabs()
+        floatingWorkspace.destroy()
         fileChooserCoordinator.cancelPending()
         tabSessions.destroy()
         super.onDestroy()

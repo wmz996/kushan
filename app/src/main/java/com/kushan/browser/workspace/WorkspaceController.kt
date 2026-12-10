@@ -28,6 +28,8 @@ class WorkspaceController {
     private var splitPrimaryTabId: Int? = null
     private var splitSecondaryTabId: Int? = null
 
+    val floatingWindows = FloatingWindowController()
+
     val groups: List<TabGroup>
         get() = mutableGroups.map { group ->
             TabGroup(group.id, group.name, group.tabIds.toList())
@@ -65,8 +67,11 @@ class WorkspaceController {
 
     fun removeTab(tabId: Int) {
         mutableGroups.forEach { it.tabIds.remove(tabId) }
+        floatingWindows.removeTab(tabId)
         if (tabId == splitPrimaryTabId || tabId == splitSecondaryTabId) {
             setMode(WorkspaceMode.TABS)
+        } else if (mode == WorkspaceMode.FLOATING && floatingWindows.all.isEmpty()) {
+            mode = WorkspaceMode.TABS
         }
     }
 
@@ -82,6 +87,9 @@ class WorkspaceController {
             splitPrimaryTabId = null
             splitSecondaryTabId = null
         }
+        if (mode != WorkspaceMode.FLOATING) {
+            floatingWindows.clear()
+        }
     }
 
     fun activateSplit(primaryTabId: Int, secondaryTabId: Int): Boolean {
@@ -91,6 +99,7 @@ class WorkspaceController {
         splitPrimaryTabId = primaryTabId
         splitSecondaryTabId = secondaryTabId
         mode = WorkspaceMode.SPLIT
+        floatingWindows.clear()
         return true
     }
 
@@ -114,11 +123,12 @@ class WorkspaceController {
             )
         }
         return JSONObject()
-            .put("version", 2)
+            .put("version", 3)
             .put("mode", mode.name)
             .put("splitPrimaryTabId", splitPrimaryTabId ?: -1)
             .put("splitSecondaryTabId", splitSecondaryTabId ?: -1)
             .put("groups", groupArray)
+            .put("floatingWindows", JSONObject(floatingWindows.serialize()))
             .toString()
     }
 
@@ -133,7 +143,7 @@ class WorkspaceController {
         try {
             val root = JSONObject(serialized)
             val version = root.optInt("version", 0)
-            if (version !in 1..2) return
+            if (version !in 1..3) return
 
             val requestedMode = runCatching {
                 WorkspaceMode.valueOf(root.optString("mode", WorkspaceMode.TABS.name))
@@ -167,16 +177,37 @@ class WorkspaceController {
             }
             nextGroupId = maxGroupId + 1L
 
-            if (requestedMode == WorkspaceMode.SPLIT && version >= 2) {
-                val primary = root.optInt("splitPrimaryTabId", -1)
-                val secondary = root.optInt("splitSecondaryTabId", -1)
-                if (primary in validTabIds && secondary in validTabIds && primary != secondary) {
-                    activateSplit(primary, secondary)
-                } else {
-                    setMode(WorkspaceMode.TABS)
+            when (requestedMode) {
+                WorkspaceMode.SPLIT -> {
+                    if (version >= 2) {
+                        val primary = root.optInt("splitPrimaryTabId", -1)
+                        val secondary = root.optInt("splitSecondaryTabId", -1)
+                        if (primary in validTabIds && secondary in validTabIds && primary != secondary) {
+                            activateSplit(primary, secondary)
+                        } else {
+                            setMode(WorkspaceMode.TABS)
+                        }
+                    } else {
+                        setMode(WorkspaceMode.TABS)
+                    }
                 }
-            } else {
-                setMode(if (requestedMode == WorkspaceMode.SPLIT) WorkspaceMode.TABS else requestedMode)
+                WorkspaceMode.FLOATING -> {
+                    if (version >= 3) {
+                        floatingWindows.restore(
+                            root.optJSONObject("floatingWindows")?.toString().orEmpty(),
+                            validTabIds
+                        )
+                    }
+                    mode = if (version < 3 || floatingWindows.all.isNotEmpty()) {
+                        // Versions 1–2 stored the workspace mode but had no window geometry.
+                        // Preserve that legacy state; the Activity safely falls back to TABS
+                        // when there are no concrete floating windows to reattach.
+                        WorkspaceMode.FLOATING
+                    } else {
+                        WorkspaceMode.TABS
+                    }
+                }
+                WorkspaceMode.TABS -> setMode(WorkspaceMode.TABS)
             }
         } catch (_: Exception) {
             clear()
@@ -189,6 +220,7 @@ class WorkspaceController {
         mode = WorkspaceMode.TABS
         splitPrimaryTabId = null
         splitSecondaryTabId = null
+        floatingWindows.clear()
     }
 
     private fun normalizeName(value: String): String =
