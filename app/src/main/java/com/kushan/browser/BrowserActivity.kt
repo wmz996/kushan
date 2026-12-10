@@ -66,6 +66,7 @@ class BrowserActivity : AppCompatActivity() {
     private lateinit var tabPanel: View
     private lateinit var tabList: RecyclerView
     private lateinit var tabSearch: EditText
+    private lateinit var tabEmpty: TextView
     private lateinit var tabAdapter: TabOverviewAdapter
     private val tabThumbnailCache = TabThumbnailCache()
     private lateinit var btnTabs: TextView
@@ -107,6 +108,7 @@ class BrowserActivity : AppCompatActivity() {
         tabPanel = findViewById(R.id.tab_panel)
         tabList = findViewById(R.id.tab_list)
         tabSearch = findViewById(R.id.tab_search)
+        tabEmpty = findViewById(R.id.tab_empty)
         btnTabs = findViewById(R.id.btn_tabs)
         btnDesktop = findViewById(R.id.btn_desktop)
         btnMenu = findViewById(R.id.btn_menu)
@@ -293,6 +295,11 @@ class BrowserActivity : AppCompatActivity() {
                 )
             }
         )
+        if (::tabEmpty.isInitialized) {
+            val isEmpty = filtered.isEmpty()
+            tabList.visibility = if (isEmpty) View.GONE else View.VISIBLE
+            tabEmpty.visibility = if (isEmpty) View.VISIBLE else View.GONE
+        }
     }
 
     /** Capture one missing thumbnail per UI turn so opening the overview stays responsive. */
