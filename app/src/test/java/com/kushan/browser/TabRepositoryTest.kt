@@ -115,9 +115,8 @@ class TabRepositoryTest {
         val restored = TabRepository().parseSession(session)
 
         assertEquals(TabRepository.DEFAULT_RESTORE_LIMIT, restored.tabs.size)
-        assertEquals(32, restored.tabs.last().id)
-        // The saved current tab is outside the restored cap, so the first restored tab is selected.
-        assertEquals(0, restored.currentTabId)
+        assertEquals(39, restored.tabs.last().id)
+        assertEquals(39, restored.currentTabId)
     }
 
     @Test
@@ -129,8 +128,8 @@ class TabRepositoryTest {
 
         val restored = TabRepository().parseSession(session, limit = 2)
 
-        assertEquals(listOf(0, 1), restored.tabs.map { it.id })
-        assertEquals(0, restored.currentTabId)
+        assertEquals(listOf(0, 4), restored.tabs.map { it.id })
+        assertEquals(4, restored.currentTabId)
     }
 
     @Test

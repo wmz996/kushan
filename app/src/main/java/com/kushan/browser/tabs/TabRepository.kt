@@ -138,25 +138,30 @@ class TabRepository {
                     return TabSessionSnapshot(emptyList(), null)
                 }
                 val array = root.optJSONArray("tabs") ?: return TabSessionSnapshot(emptyList(), null)
+                val requestedCurrent = root.optInt("currentTabId", -1)
                 val entries = mutableListOf<TabSessionEntry>()
                 val usedIds = mutableSetOf<Int>()
                 for (index in 0 until array.length()) {
-                    if (entries.size >= limit) break
                     val item = array.optJSONObject(index) ?: continue
                     val id = item.optInt("id", -1)
                     val url = item.optString("url", "")
-                    if (id < 0 || !usedIds.add(id) || !Util.isHttp(url)) continue
-                    entries.add(
-                        TabSessionEntry(
-                            id = id,
-                            title = item.optString("title", ""),
-                            url = url,
-                            isDiscarded = version >= 3 && item.optBoolean("discarded", false),
-                            isPinned = version >= 4 && item.optBoolean("pinned", false)
-                        )
+                    if (id < 0 || !Util.isHttp(url) || !usedIds.add(id)) continue
+                    val entry = TabSessionEntry(
+                        id = id,
+                        title = item.optString("title", ""),
+                        url = url,
+                        isDiscarded = version >= 3 && item.optBoolean("discarded", false),
+                        isPinned = version >= 4 && item.optBoolean("pinned", false)
                     )
+                    if (entries.size < limit) {
+                        entries.add(entry)
+                    } else if (id == requestedCurrent) {
+                        // Keep the active page even when it sits beyond the metadata cap.
+                        entries[entries.lastIndex] = entry
+                    }
+                    val currentIncluded = entries.any { it.id == requestedCurrent }
+                    if (entries.size >= limit && (currentIncluded || requestedCurrent < 0)) break
                 }
-                val requestedCurrent = root.optInt("currentTabId", -1)
                 val currentId = requestedCurrent.takeIf { id -> entries.any { it.id == id } }
                     ?: entries.firstOrNull()?.id
                 TabSessionSnapshot(entries, currentId)
