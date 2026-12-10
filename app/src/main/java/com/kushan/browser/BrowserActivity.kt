@@ -988,6 +988,7 @@ class BrowserActivity : AppCompatActivity() {
         pop.menu.add(0, 16, 15, "下载管理")
         pop.menu.add(0, 17, 16, "恢复关闭的标签")
         pop.menu.add(0, 18, 17, "添加到桌面")
+        pop.menu.add(0, 19, 18, "站点权限")
 
         pop.setOnMenuItemClickListener { item ->
             when (item.itemId) {
@@ -1015,10 +1016,41 @@ class BrowserActivity : AppCompatActivity() {
                 16 -> startActivity(Intent(this, DownloadsActivity::class.java))
                 17 -> showRecentlyClosed()
                 18 -> addToHomeScreen()
+                19 -> showSitePermissions()
             }
             true
         }
         pop.show()
+    }
+
+    private fun showSitePermissions() {
+        val tab = current ?: return
+        val origin = try {
+            val uri = Uri.parse(tab.url)
+            if (uri.scheme !in setOf("http", "https") || uri.host.isNullOrBlank()) ""
+            else uri.scheme + "://" + uri.host + (if (uri.port > 0) ":" + uri.port else "")
+        } catch (_: Exception) { "" }
+        val message = buildString {
+            append("当前网站：").append(origin.ifBlank { "非普通网站页面" })
+            append("\\n\\n枯山对摄像头、麦克风和位置请求逐次弹窗确认，不会自动记住网站授权。")
+            append("\\n\\nAndroid 系统层面的摄像头、麦克风和位置权限由系统设置控制。")
+        }
+        AlertDialog.Builder(this)
+            .setTitle("站点权限")
+            .setMessage(message)
+            .setNeutralButton("清除该站点位置授权") { _, _ ->
+                if (origin.isNotBlank()) {
+                    GeolocationPermissions.getInstance().clear(origin)
+                    toast("已清除该站点的位置授权记录")
+                } else toast("当前页面没有可清除的网站来源")
+            }
+            .setPositiveButton("Android 系统权限") { _, _ ->
+                val intent = Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS)
+                    .setData(Uri.parse("package:" + packageName))
+                startActivity(intent)
+            }
+            .setNegativeButton("关闭", null)
+            .show()
     }
 
     private fun addToHomeScreen() {
