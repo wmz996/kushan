@@ -108,6 +108,17 @@ class SettingsActivity : AppCompatActivity() {
             Prefs.desktop = !Prefs.desktop
             build()
         }
+        row("整页缩放默认值", "${PageZoom.default(this)}% · 影响文字、图片和排版") {
+            val values = intArrayOf(50, 60, 70, 80, 90, 100, 110, 125, 150, 175, 200)
+            val labels = values.map { "$it%" }.toTypedArray()
+            AlertDialog.Builder(this)
+                .setTitle("全局整页缩放")
+                .setSingleChoiceItems(labels, values.indexOf(PageZoom.default(this)).coerceAtLeast(0)) { dialog, which ->
+                    PageZoom.setDefault(this, values[which])
+                    dialog.dismiss()
+                    build()
+                }.show()
+        }
         row("字号缩放", "${Prefs.textZoom}%") {
             val opts = arrayOf("90%", "100%", "115%", "130%", "150%")
             val vals = intArrayOf(90, 100, 115, 130, 150)
