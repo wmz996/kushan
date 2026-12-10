@@ -67,4 +67,54 @@ class WorkspaceControllerTest {
         workspace.setMode(WorkspaceMode.FLOATING)
         assertEquals(WorkspaceMode.FLOATING, workspace.mode)
     }
+
+    @Test
+    fun workspaceStateRoundTripsAndFiltersClosedTabs() {
+        val original = WorkspaceController()
+        val ai = original.createGroup("AI 会话")
+        val reading = original.createGroup("阅读")
+        original.assignTab(2, ai.id)
+        original.assignTab(5, ai.id)
+        original.assignTab(8, reading.id)
+        original.setMode(WorkspaceMode.SPLIT)
+
+        val restored = WorkspaceController()
+        restored.restore(original.serialize(), setOf(2, 8))
+
+        assertEquals(WorkspaceMode.SPLIT, restored.mode)
+        assertEquals(listOf(2), restored.tabsInGroup(ai.id))
+        assertEquals(listOf(8), restored.tabsInGroup(reading.id))
+        assertNull(restored.groupForTab(5))
+    }
+
+    @Test
+    fun restoreRejectsDuplicateMembershipAndUnknownTabIds() {
+        val raw = """{
+            "version":1,
+            "mode":"FLOATING",
+            "groups":[
+                {"id":2,"name":"first","tabIds":[1,2,99]},
+                {"id":3,"name":"second","tabIds":[2,3]}
+            ]
+        }"""
+        val restored = WorkspaceController()
+        restored.restore(raw, setOf(1, 2, 3))
+
+        assertEquals(listOf(1, 2), restored.tabsInGroup(2L))
+        assertEquals(listOf(3), restored.tabsInGroup(3L))
+        assertEquals(2L, restored.groupForTab(2))
+        assertEquals(WorkspaceMode.FLOATING, restored.mode)
+    }
+
+    @Test
+    fun malformedWorkspaceStateResetsToDefaults() {
+        val restored = WorkspaceController()
+        restored.setMode(WorkspaceMode.FLOATING)
+        restored.createGroup("temporary")
+
+        restored.restore("not-json", setOf(1))
+
+        assertEquals(WorkspaceMode.TABS, restored.mode)
+        assertTrue(restored.groups.isEmpty())
+    }
 }
