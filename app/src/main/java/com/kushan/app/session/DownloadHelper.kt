@@ -91,7 +91,8 @@ object DownloadHelper {
                 resolver.update(uri, values, null, null)
                 true
             } else {
-                val dir = File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS), "Kushan")
+                // Android 9 及以下不申请存储权限，直接落到应用自己的下载目录
+                val dir = context.getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS) ?: context.filesDir
                 if (!dir.exists() && !dir.mkdirs()) return false
                 val file = File(dir, name)
                 FileOutputStream(file).use { it.write(bytes) }

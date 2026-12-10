@@ -58,6 +58,45 @@ class WorkspaceStateTest {
     }
 
     @Test
+    fun growsToSixPanes() {
+        val s = state()
+        val dropped = s.setLayout(LayoutMode.SIX)
+        assertTrue(dropped.isEmpty())
+        assertEquals(6, s.size())
+        assertEquals(6, s.tabIds().toSet().size)
+    }
+
+    @Test
+    fun showFocusesVisibleTabInsteadOfMoving() {
+        val s = state()
+        val first = s.pane(0)!!.tabId
+        s.focus(1)
+        val moved = s.show(first)
+        assertEquals(false, moved)
+        assertEquals(0, s.focusedIndex)
+        assertEquals(first, s.pane(0)!!.tabId)
+    }
+
+    @Test
+    fun showBringsHiddenTabIntoFocusedPane() {
+        val s = state()
+        s.focus(1)
+        val moved = s.show("late-tab")
+        assertEquals(true, moved)
+        assertEquals("late-tab", s.pane(1)!!.tabId)
+        assertEquals(1, s.focusedIndex)
+    }
+
+    @Test
+    fun unloadSwapsReplacementIntoPane() {
+        val s = state()
+        val old = s.pane(0)!!.tabId
+        val returned = s.unload(old, "other-tab")
+        assertEquals(old, returned)
+        assertEquals("other-tab", s.pane(0)!!.tabId)
+    }
+
+    @Test
     fun statusFollowsTab() {
         val s = state()
         val tab = s.pane(0)!!.tabId

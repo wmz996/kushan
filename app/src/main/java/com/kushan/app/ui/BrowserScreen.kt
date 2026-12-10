@@ -197,7 +197,18 @@ class BrowserScreen(
             layoutButtons.add(button)
             row2.addView(button)
         }
-        bottom.addView(row2)
+        // 小屏上按钮排不下时横向滚动，不裁切
+        val row2Scroll = android.widget.HorizontalScrollView(ctx).apply {
+            isHorizontalScrollBarEnabled = false
+            addView(row2, android.view.ViewGroup.LayoutParams(
+                android.view.ViewGroup.LayoutParams.WRAP_CONTENT,
+                android.view.ViewGroup.LayoutParams.WRAP_CONTENT
+            ))
+        }
+        bottom.addView(row2Scroll, LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.MATCH_PARENT,
+            LinearLayout.LayoutParams.WRAP_CONTENT
+        ))
 
         root.addView(bottom, LinearLayout.LayoutParams(
             LinearLayout.LayoutParams.MATCH_PARENT,
@@ -270,14 +281,15 @@ class BrowserScreen(
         popup.menu.add(0, MENU_NEW_PANE, 3, "在当前窗格右侧开新窗格")
         popup.menu.add(0, MENU_TABS, 4, "全部标签")
         popup.menu.add(0, MENU_READER, 5, "阅读模式")
-        popup.menu.add(0, MENU_SHARE, 6, "分享此页")
-        popup.menu.add(0, MENU_DESKTOP, 7, "桌面版").apply {
+        popup.menu.add(0, MENU_DOWNLOAD, 6, "下载此页")
+        popup.menu.add(0, MENU_SHARE, 7, "分享此页")
+        popup.menu.add(0, MENU_DESKTOP, 8, "桌面版").apply {
             isCheckable = true
             isChecked = Prefs.desktopMode
         }
-        popup.menu.add(0, MENU_COLLECT, 8, "收集箱")
-        popup.menu.add(0, MENU_SETTINGS, 9, "设置")
-        popup.menu.add(0, MENU_ABOUT, 10, "关于枯山")
+        popup.menu.add(0, MENU_COLLECT, 9, "收集箱")
+        popup.menu.add(0, MENU_SETTINGS, 10, "设置")
+        popup.menu.add(0, MENU_ABOUT, 11, "关于枯山")
         popup.setOnMenuItemClickListener { item ->
             when (item.itemId) {
                 MENU_RELOAD -> session.reload()
@@ -286,6 +298,7 @@ class BrowserScreen(
                 MENU_NEW_PANE -> session.openInNewPane("")
                 MENU_TABS -> Sheets.showTabs(activity, session)
                 MENU_READER -> session.openReader()
+                MENU_DOWNLOAD -> session.downloadUrl(session.currentUrl(), "text/html")
                 MENU_SHARE -> session.shareCurrent()
                 MENU_DESKTOP -> session.setDesktopMode(!Prefs.desktopMode)
                 MENU_COLLECT -> Sheets.showCollect(activity, session)
@@ -416,7 +429,8 @@ class BrowserScreen(
         private const val MENU_NEW_PANE = 4
         private const val MENU_TABS = 5
         private const val MENU_READER = 6
-        private const val MENU_SHARE = 7
+        private const val MENU_DOWNLOAD = 7
+        private const val MENU_SHARE = 12
         private const val MENU_DESKTOP = 8
         private const val MENU_COLLECT = 9
         private const val MENU_SETTINGS = 10

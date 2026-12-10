@@ -32,6 +32,7 @@ class PaneGrid(context: Context) : ViewGroup(context) {
             cells.add(cell)
         }
         shown = target
+        if (maximized >= shown) maximized = -1
         syncVisibility()
         requestLayout()
     }
