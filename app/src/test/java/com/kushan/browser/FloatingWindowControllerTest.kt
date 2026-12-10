@@ -45,8 +45,8 @@ class FloatingWindowControllerTest {
         val resized = controller.all.single()
         assertEquals(240, resized.width)
         assertEquals(viewport.height, resized.height)
-        assertEquals(0, resized.x)
-        assertEquals(0, resized.y)
+        assertEquals(moved.x, resized.x)
+        assertEquals(moved.y, resized.y)
     }
 
     @Test
