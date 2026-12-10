@@ -24,7 +24,8 @@ class TabThumbnailCache(
     fun capture(tabId: Int, webView: WebView): Boolean {
         if (webView.width <= 0 || webView.height <= 0) return false
         val bitmap = try {
-            Bitmap.createBitmap(targetWidth, targetHeight, Bitmap.Config.RGB_565)
+            // RGB_565 discards color precision and can make skin tones look posterized.
+            Bitmap.createBitmap(targetWidth, targetHeight, Bitmap.Config.ARGB_8888)
         } catch (_: Exception) {
             return false
         }
@@ -32,7 +33,10 @@ class TabThumbnailCache(
         return try {
             val canvas = Canvas(bitmap)
             canvas.drawColor(Color.rgb(21, 29, 34))
-            val scale = maxOf(
+
+            // Fit the whole WebView into the preview. Center-cropping a portrait page
+            // magnifies faces and cuts off the frame, which is especially harmful for video.
+            val scale = minOf(
                 targetWidth.toFloat() / webView.width,
                 targetHeight.toFloat() / webView.height
             )
