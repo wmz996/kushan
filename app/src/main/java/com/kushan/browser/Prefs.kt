@@ -50,6 +50,10 @@ object Prefs {
         get() = sp.getString("tabs", "") ?: ""
         set(v) = edit { putString("tabs", v) }
 
+    var workspaceJson: String
+        get() = sp.getString("workspace", "") ?: ""
+        set(v) = edit { putString("workspace", v) }
+
     var night: Boolean
         get() = sp.getBoolean("night", false)
         set(v) = edit { putBoolean("night", v) }

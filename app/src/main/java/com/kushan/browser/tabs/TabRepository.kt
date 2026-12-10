@@ -1,0 +1,141 @@
+package com.kushan.browser.tabs
+
+import com.kushan.browser.Util
+import org.json.JSONArray
+import org.json.JSONObject
+
+data class Tab(
+    val id: Int,
+    var title: String = "",
+    var url: String = ""
+)
+
+data class TabSessionEntry(
+    val id: Int,
+    val title: String,
+    val url: String
+)
+
+data class TabSessionSnapshot(
+    val tabs: List<TabSessionEntry>,
+    val currentTabId: Int?
+)
+
+/** Owns tab metadata, ordering, selection and URL/title session persistence. */
+class TabRepository {
+    private val mutableTabs = mutableListOf<Tab>()
+    private var nextId = 0
+
+    /** Return a snapshot so callers cannot mutate repository ordering. */
+    val tabs: List<Tab>
+        get() = mutableTabs.toList()
+
+    var current: Tab? = null
+        private set
+
+    fun create(restoredId: Int? = null): Tab {
+        val id = restoredId ?: nextId
+        require(id >= 0) { "Tab ID must be non-negative" }
+        require(mutableTabs.none { it.id == id }) { "Duplicate tab ID: $id" }
+        nextId = maxOf(nextId, id + 1)
+        return Tab(id).also(mutableTabs::add)
+    }
+
+    /** Selects the repository-owned instance matching this tab ID. */
+    fun select(tab: Tab): Boolean {
+        val canonical = mutableTabs.firstOrNull { it.id == tab.id } ?: return false
+        current = canonical
+        return true
+    }
+
+    /** Removes a tab and returns its former index, or -1 if it was not present. */
+    fun remove(tab: Tab): Int {
+        val index = mutableTabs.indexOfFirst { it.id == tab.id }
+        if (index < 0) return -1
+        val removed = mutableTabs.removeAt(index)
+        if (current?.id == removed.id) current = null
+        return index
+    }
+
+    /** Version 2 session format preserves IDs so workspace group references remain stable. */
+    fun serializeSession(): String {
+        val entries = JSONArray()
+        mutableTabs.forEach { tab ->
+            if (Util.isHttp(tab.url)) {
+                entries.put(
+                    JSONObject()
+                        .put("id", tab.id)
+                        .put("title", tab.title)
+                        .put("url", tab.url)
+                )
+            }
+        }
+        return JSONObject()
+            .put("version", 2)
+            .put("currentTabId", current?.id ?: -1)
+            .put("tabs", entries)
+            .toString()
+    }
+
+    /** Reads version 2 sessions and migrates the legacy JSON array of URLs. */
+    fun parseSession(serialized: String, limit: Int = 8): TabSessionSnapshot {
+        if (limit <= 0 || serialized.isBlank()) return TabSessionSnapshot(emptyList(), null)
+        return try {
+            if (serialized.trimStart().startsWith("[")) {
+                val urls = restoreUrls(serialized, limit)
+                val entries = urls.mapIndexed { index, url -> TabSessionEntry(index, "", url) }
+                TabSessionSnapshot(entries, entries.firstOrNull()?.id)
+            } else {
+                val root = JSONObject(serialized)
+                if (root.optInt("version", 0) != 2) {
+                    return TabSessionSnapshot(emptyList(), null)
+                }
+                val array = root.optJSONArray("tabs") ?: return TabSessionSnapshot(emptyList(), null)
+                val entries = mutableListOf<TabSessionEntry>()
+                val usedIds = mutableSetOf<Int>()
+                for (index in 0 until array.length()) {
+                    if (entries.size >= limit) break
+                    val item = array.optJSONObject(index) ?: continue
+                    val id = item.optInt("id", -1)
+                    val url = item.optString("url", "")
+                    if (id < 0 || !usedIds.add(id) || !Util.isHttp(url)) continue
+                    entries.add(
+                        TabSessionEntry(
+                            id = id,
+                            title = item.optString("title", ""),
+                            url = url
+                        )
+                    )
+                }
+                val requestedCurrent = root.optInt("currentTabId", -1)
+                val currentId = requestedCurrent.takeIf { id -> entries.any { it.id == id } }
+                    ?: entries.firstOrNull()?.id
+                TabSessionSnapshot(entries, currentId)
+            }
+        } catch (_: Exception) {
+            TabSessionSnapshot(emptyList(), null)
+        }
+    }
+
+    /** Legacy helper retained for old session arrays and focused tests. */
+    fun restoreUrls(serialized: String, limit: Int = 8): List<String> {
+        if (limit <= 0) return emptyList()
+        val result = mutableListOf<String>()
+        try {
+            val array = JSONArray(serialized)
+            for (index in 0 until array.length()) {
+                val url = array.optString(index)
+                if (Util.isHttp(url)) result.add(url)
+                if (result.size >= limit) break
+            }
+        } catch (_: Exception) {
+            // A malformed old session is treated as an empty session.
+        }
+        return result
+    }
+
+    fun clear() {
+        mutableTabs.clear()
+        current = null
+    }
+}

@@ -160,6 +160,16 @@
                 android:textSize="16sp" />
 
             <TextView
+                android:id="@+id/btn_manage_groups"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:background="?attr/selectableItemBackgroundBorderless"
+                android:padding="10dp"
+                android:text="分组"
+                android:textColor="@color/accent"
+                android:textSize="14sp" />
+
+            <TextView
                 android:id="@+id/btn_new_tab"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"

@@ -1,5 +1,19 @@
 package com.kushan.browser
 
+import com.kushan.browser.tabs.Tab
+import com.kushan.browser.tabs.TabSessionController
+import com.kushan.browser.workspace.WorkspaceController
+import com.kushan.browser.ui.workspace.WorkspaceDialogs
+import com.kushan.browser.downloads.BrowserDownloadHandler
+import com.kushan.browser.files.FileChooserCoordinator
+import com.kushan.browser.navigation.IncomingShareHandler
+import com.kushan.browser.navigation.NavigationController
+import com.kushan.browser.web.BrowserChromeCallbacks
+import com.kushan.browser.web.BrowserPageCoordinator
+import com.kushan.browser.web.BrowserPageUi
+import com.kushan.browser.web.BrowserWebChromeClient
+import com.kushan.browser.web.BrowserWebViewClient
+
 import android.annotation.SuppressLint
 import android.app.Activity
 import android.content.ClipData
@@ -36,11 +50,6 @@ import androidx.recyclerview.widget.RecyclerView
 import org.json.JSONArray
 import org.json.JSONObject
 
-class Tab(val id: Int, val web: WebView) {
-    var title: String = ""
-    var url: String = ""
-}
-
 class BrowserActivity : AppCompatActivity() {
 
     private lateinit var container: FrameLayout
@@ -52,30 +61,20 @@ class BrowserActivity : AppCompatActivity() {
     private lateinit var btnDesktop: TextView
     private lateinit var btnMenu: TextView
 
-    private val tabs = mutableListOf<Tab>()
-    private var current: Tab? = null
-    private var seq = 0
+    private lateinit var tabSessions: TabSessionController
+    private val workspaceController = WorkspaceController()
+    private lateinit var workspaceDialogs: WorkspaceDialogs
+    private var isRestoringSession = false
+    private val tabs: List<Tab> get() = tabSessions.tabs
+    private val current: Tab? get() = tabSessions.current
+    private val Tab.web: WebView get() = tabSessions.webView(id)
     private var desktop = true
 
-    private var fileCb: ValueCallback<Array<Uri>>? = null
+    private val fileChooserCoordinator = FileChooserCoordinator()
     private val filePicker = registerForActivityResult(
         ActivityResultContracts.StartActivityForResult()
-    ) { res ->
-        val cb = fileCb
-        fileCb = null
-        if (cb == null) return@registerForActivityResult
-        if (res.resultCode != Activity.RESULT_OK || res.data == null) {
-            cb.onReceiveValue(null)
-            return@registerForActivityResult
-        }
-        val data = res.data!!
-        val clip = data.clipData
-        val uris: Array<Uri> = if (clip != null && clip.itemCount > 0) {
-            Array(clip.itemCount) { clip.getItemAt(it).uri }
-        } else {
-            arrayOf(data.data!!)
-        }
-        cb.onReceiveValue(uris)
+    ) { result ->
+        fileChooserCoordinator.onPickerResult(result.resultCode, result.data)
     }
 
     @SuppressLint("SetJavaScriptEnabled")
@@ -86,6 +85,8 @@ class BrowserActivity : AppCompatActivity() {
         setContentView(R.layout.activity_browser)
 
         container = findViewById(R.id.web_container)
+        tabSessions = TabSessionController(this, container, { desktop }, ::hook)
+        workspaceDialogs = WorkspaceDialogs(this, workspaceController) { refreshTabs() }
         urlEdit = findViewById(R.id.url_edit)
         progress = findViewById(R.id.progress)
         tabPanel = findViewById(R.id.tab_panel)
@@ -108,6 +109,7 @@ class BrowserActivity : AppCompatActivity() {
         findViewById<TextView>(R.id.btn_more).setOnClickListener { showMenu(anchorMore = true) }
         findViewById<TextView>(R.id.btn_close_tabs).setOnClickListener { hideTabs() }
         findViewById<TextView>(R.id.btn_new_tab).setOnClickListener { newTab(Prefs.HOME, select = true); hideTabs() }
+        findViewById<TextView>(R.id.btn_manage_groups).setOnClickListener { workspaceDialogs.showGroupManager() }
 
         urlEdit.setOnEditorActionListener { _, actionId, _ ->
             if (actionId == EditorInfo.IME_ACTION_GO || actionId == EditorInfo.IME_ACTION_DONE) {
@@ -122,11 +124,23 @@ class BrowserActivity : AppCompatActivity() {
             }
         }
 
-        val startUrl = incomingUrl(intent)
-        if (savedInstanceState == null) {
-            restoreTabs(startUrl)
+        // Consume the launch/share URL only on a fresh launch. Activity recreation
+        // restores the complete saved tab session instead of reopening one URL.
+        val startUrl = if (savedInstanceState == null) {
+            IncomingShareHandler.extractUrl(intent)
         } else {
-            if (tabs.isEmpty()) newTab(startUrl ?: Prefs.lastUrl.ifBlank { Prefs.HOME }, true)
+            null
+        }
+        isRestoringSession = true
+        val restoredSession = try {
+            restoreTabs(startUrl)
+        } finally {
+            isRestoringSession = false
+        }
+        if (restoredSession) {
+            workspaceController.restore(Prefs.workspaceJson, tabs.map { it.id }.toSet())
+        } else {
+            workspaceController.clear()
         }
         refreshTabs()
     }
@@ -134,26 +148,13 @@ class BrowserActivity : AppCompatActivity() {
     // ---------------- 标签 ----------------
 
     private fun newTab(url: String, select: Boolean = true): Tab {
-        val w = WebView(this)
-        Web.configure(w, desktop)
-        w.setBackgroundColor(Color.parseColor("#101314"))
-        w.layoutParams = FrameLayout.LayoutParams(
-            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT
-        )
-        w.visibility = View.GONE
-        val tab = Tab(seq++, w)
-        hook(tab)
-        container.addView(w)
-        tabs.add(tab)
-        if (select) select(tab)
-        w.loadUrl(url)
+        val tab = tabSessions.create(url, select)
         refreshTabs()
         return tab
     }
 
     private fun select(tab: Tab) {
-        tabs.forEach { it.web.visibility = if (it === tab) View.VISIBLE else View.GONE }
-        current = tab
+        tabSessions.select(tab)
         urlEdit.setText(displayUrl(tab.url))
         urlEdit.clearFocus()
         updateNav()
@@ -161,18 +162,10 @@ class BrowserActivity : AppCompatActivity() {
     }
 
     private fun closeTab(tab: Tab) {
-        if (tabs.size <= 1) {
-            tab.web.loadUrl(Prefs.HOME)
-            return
-        }
-        val idx = tabs.indexOf(tab)
-        tabs.remove(tab)
-        container.removeView(tab.web)
-        try {
-            tab.web.destroy()
-        } catch (e: Exception) {
-        }
-        if (current === tab) select(tabs[(idx - 1).coerceAtLeast(0)])
+        val wasCurrent = current === tab
+        val selected = tabSessions.close(tab, Prefs.HOME)
+        if (tabs.none { it.id == tab.id }) workspaceController.removeTab(tab.id)
+        if (wasCurrent && selected != null) select(selected)
         refreshTabs()
     }
 
@@ -191,30 +184,27 @@ class BrowserActivity : AppCompatActivity() {
     }
 
     private fun saveTabs() {
+        if (isRestoringSession) return
         try {
-            val arr = JSONArray()
-            tabs.forEach { t -> if (Util.isHttp(t.url)) arr.put(t.url) }
-            Prefs.tabsJson = arr.toString()
+            Prefs.tabsJson = tabSessions.serializeSession()
+            Prefs.workspaceJson = workspaceController.serialize()
         } catch (e: Exception) {
+            // A transient serialization failure must not interrupt browser interaction.
         }
     }
 
-    private fun restoreTabs(extra: String?) {
+    private fun restoreTabs(extra: String?): Boolean {
         if (extra != null) {
             newTab(extra, true)
-            return
+            return false
         }
-        val urls = mutableListOf<String>()
-        try {
-            val arr = JSONArray(Prefs.tabsJson)
-            for (i in 0 until arr.length()) {
-                val u = arr.optString(i)
-                if (u.isNotBlank()) urls.add(u)
-            }
+        val restored = try {
+            tabSessions.restoreSession(Prefs.tabsJson)
         } catch (e: Exception) {
+            false
         }
-        if (urls.isEmpty()) newTab(Prefs.HOME, true)
-        else urls.take(8).forEach { newTab(it, it == urls.first()) }
+        if (!restored) newTab(Prefs.HOME, true)
+        return restored
     }
 
     private fun showTabs() {
@@ -230,6 +220,7 @@ class BrowserActivity : AppCompatActivity() {
         inner class VH(v: View) : RecyclerView.ViewHolder(v) {
             val title: TextView = v.findViewById(R.id.tab_title)
             val url: TextView = v.findViewById(R.id.tab_url)
+            val group: TextView = v.findViewById(R.id.tab_group)
             val close: TextView = v.findViewById(R.id.tab_close)
         }
 
@@ -242,6 +233,13 @@ class BrowserActivity : AppCompatActivity() {
             val t = tabs[position]
             h.title.text = t.title.ifBlank { Util.host(t.url).ifBlank { "新标签页" } }
             h.url.text = t.url
+            val groupName = workspaceController.groupForTab(t.id)?.let { groupId ->
+                workspaceController.groups.firstOrNull { it.id == groupId }?.name
+            }
+            h.group.text = groupName?.let { "▾ " + it } ?: "＋ 添加分组"
+            h.group.setOnClickListener {
+                workspaceDialogs.showTabGroupPicker(t.id)
+            }
             h.title.setTextColor(
                 if (t === current) Color.parseColor("#6FD3B6") else Color.parseColor("#E8EDEA")
             )
@@ -256,92 +254,53 @@ class BrowserActivity : AppCompatActivity() {
     // ---------------- WebView 钩子 ----------------
 
     @SuppressLint("SetJavaScriptEnabled")
-    private fun hook(tab: Tab) {
-        val w = tab.web
-        w.webViewClient = object : WebViewClient() {
-            override fun onPageStarted(view: WebView?, url: String?, favicon: android.graphics.Bitmap?) {
-                tab.url = url ?: tab.url
-                if (tab === current) {
-                    progress.visibility = View.VISIBLE
-                    progress.progress = 0
-                    if (!urlEdit.hasFocus()) urlEdit.setText(displayUrl(tab.url))
+    private fun hook(tab: Tab, w: WebView) {
+        val pageCoordinator = BrowserPageCoordinator(
+            ui = object : BrowserPageUi {
+                override fun setLoading(progressValue: Int, visible: Boolean) {
+                    progress.progress = progressValue
+                    progress.visibility = if (visible) View.VISIBLE else View.GONE
                 }
-            }
 
-            override fun onPageFinished(view: WebView?, url: String?) {
-                if (view == null) return
-                tab.url = url ?: tab.url
-                tab.title = view.title ?: ""
-                if (tab === current) {
-                    progress.visibility = View.GONE
-                    if (!urlEdit.hasFocus()) urlEdit.setText(displayUrl(tab.url))
-                    if (desktop && !isAsset(tab.url)) Web.applyDesktop(view)
-                    Web.applyNight(view, Prefs.night)
-                    afterLoad(view, tab.url)
-                    updateNav()
+                override fun isAddressFocused(): Boolean = urlEdit.hasFocus()
+
+                override fun setAddress(value: String) {
+                    urlEdit.setText(value)
                 }
-                Bookmarks.pushHistory(this@BrowserActivity, tab.title, tab.url)
-                (tabList.adapter as? TabAdapter)?.notifyDataSetChanged()
-            }
 
-            override fun onPageCommitVisible(view: WebView?, url: String?) {
-                if (view != null && desktop && !isAsset(tab.url)) Web.applyDesktop(view)
-            }
+                override fun updateNavigation() = this@BrowserActivity.updateNav()
 
-            override fun onReceivedError(
-                view: WebView?,
-                request: WebResourceRequest?,
-                error: android.webkit.WebResourceError?
-            ) {
-                if (request?.isForMainFrame == true && tab === current) {
-                    val detail = "网页加载失败：${error?.errorCode ?: "未知"} ${error?.description ?: ""}"
-                    toast(detail)
+                override fun refreshTabs() {
+                    (tabList.adapter as? TabAdapter)?.notifyDataSetChanged()
                 }
-            }
 
-            override fun onReceivedHttpError(
-                view: WebView?,
-                request: WebResourceRequest?,
-                errorResponse: android.webkit.WebResourceResponse?
-            ) {
-                if (request?.isForMainFrame == true && tab === current) {
-                    toast("网页返回 HTTP ${errorResponse?.statusCode ?: "错误"}")
-                }
-            }
+                override fun showMessage(message: String) = toast(message)
+            },
+            isCurrent = { candidate -> candidate === current },
+            desktopMode = { desktop },
+            nightMode = { Prefs.night },
+            displayUrl = ::displayUrl,
+            isAsset = ::isAsset,
+            afterLoad = ::afterLoad,
+            saveHistory = { title, url -> Bookmarks.pushHistory(this, title, url) },
+            shouldOverrideUrl = navigationController::shouldOverride
+        )
+        w.webViewClient = BrowserWebViewClient(tab, pageCoordinator)
 
-            override fun onReceivedSslError(
-                view: WebView?,
-                handler: SslErrorHandler?,
-                error: android.net.http.SslError?
-            ) {
-                handler?.cancel()
-                if (tab === current) toast("网站证书验证失败，已阻止连接")
-            }
-
-            override fun shouldOverrideUrlLoading(
-                view: WebView?, request: WebResourceRequest?
-            ): Boolean = intercept(request?.url?.toString())
-
-            @Deprecated("old")
-            override fun shouldOverrideUrlLoading(view: WebView?, url: String?): Boolean =
-                intercept(url)
-        }
-
-        w.webChromeClient = object : WebChromeClient() {
+        w.webChromeClient = BrowserWebChromeClient(tab, object : BrowserChromeCallbacks {
             override fun onCreateWindow(
-                view: WebView?,
-                isDialog: Boolean,
+                tab: Tab,
                 isUserGesture: Boolean,
-                resultMsg: Message?
+                resultMessage: Message?
             ): Boolean {
-                if (!isUserGesture || resultMsg == null) return false
+                if (!isUserGesture || resultMessage == null) return false
                 val child = newTab("about:blank", select = true)
-                val transport = resultMsg.obj as? WebView.WebViewTransport ?: run {
+                val transport = resultMessage.obj as? WebView.WebViewTransport ?: run {
                     closeTab(child)
                     return false
                 }
                 transport.webView = child.web
-                resultMsg.sendToTarget()
+                resultMessage.sendToTarget()
                 hideTabs()
                 return true
             }
@@ -351,42 +310,36 @@ class BrowserActivity : AppCompatActivity() {
                 closeTab(child)
             }
 
-            override fun onProgressChanged(view: WebView?, newProgress: Int) {
+            override fun onProgressChanged(tab: Tab, progressValue: Int) {
                 if (tab === current) {
-                    progress.progress = newProgress
-                    progress.visibility = if (newProgress >= 100) View.GONE else View.VISIBLE
+                    progress.progress = progressValue
+                    progress.visibility = if (progressValue >= 100) View.GONE else View.VISIBLE
                 }
             }
 
-            override fun onReceivedTitle(view: WebView?, title: String?) {
+            override fun onReceivedTitle(tab: Tab, title: String?) {
                 tab.title = title ?: ""
                 (tabList.adapter as? TabAdapter)?.notifyDataSetChanged()
             }
 
             override fun onShowFileChooser(
-                view: WebView?,
+                tab: Tab,
                 callback: ValueCallback<Array<Uri>>?,
-                params: FileChooserParams?
+                params: WebChromeClient.FileChooserParams?
             ): Boolean {
-                fileCb?.onReceiveValue(null)
-                fileCb = callback
                 return try {
-                    val i = Intent(Intent.ACTION_GET_CONTENT).apply {
-                        addCategory(Intent.CATEGORY_OPENABLE)
-                        type = "*/*"
-                        putExtra(Intent.EXTRA_ALLOW_MULTIPLE, params?.mode == FileChooserParams.MODE_OPEN_MULTIPLE)
-                    }
-                    filePicker.launch(Intent.createChooser(i, "选择文件"))
+                    filePicker.launch(
+                        fileChooserCoordinator.createChooserIntent(callback, params)
+                    )
                     true
                 } catch (e: Exception) {
-                    fileCb = null
+                    fileChooserCoordinator.cancelPending()
                     false
                 }
             }
-        }
+        })
 
-        w.setDownloadListener { url, _, contentDisposition, mime, _ ->
-            val name = Util.fileName(url, Util.extOf(url, mime))
+        BrowserDownloadHandler { url, name ->
             AlertDialog.Builder(this)
                 .setTitle("下载文件")
                 .setMessage("$name\n${Util.fmtSize(-1)}".replace("\n—", ""))
@@ -398,26 +351,11 @@ class BrowserActivity : AppCompatActivity() {
                     }
                 }
                 .show()
-        }
+        }.attach(w)
     }
 
-    private fun intercept(url: String?): Boolean {
-        val u = url ?: return false
-        if (Util.isHttp(u) || u.startsWith("file:")) return false
-        if (u.startsWith("intent:")) {
-            try {
-                val i = Intent.parseUri(u, Intent.URI_INTENT_SCHEME)
-                startActivity(i)
-                return true
-            } catch (e: Exception) {
-            }
-        }
-        return try {
-            startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(u)))
-            true
-        } catch (e: Exception) {
-            true
-        }
+    private val navigationController by lazy {
+        NavigationController { externalIntent -> startActivity(externalIntent) }
     }
 
     private fun afterLoad(view: WebView, url: String) {
@@ -715,16 +653,14 @@ class BrowserActivity : AppCompatActivity() {
 
     override fun onPause() {
         super.onPause()
-        current?.let {
-            Prefs.lastUrl = it.url
-            it.web.onPause()
-        }
+        current?.let { Prefs.lastUrl = it.url }
+        tabSessions.pauseAll()
         saveTabs()
     }
 
     override fun onResume() {
         super.onResume()
-        current?.web?.onResume()
+        tabSessions.resumeAll()
         if (desktop != Prefs.desktop) {
             desktop = Prefs.desktop
             current?.web?.let {
@@ -738,27 +674,7 @@ class BrowserActivity : AppCompatActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
-        incomingUrl(intent)?.let { newTab(it, true) }
-    }
-
-    /** Accept ACTION_VIEW links and URLs shared by other Android apps. */
-    private fun incomingUrl(source: Intent?): String? {
-        if (source == null) return null
-        source.getStringExtra("url")?.trim()?.takeIf { Util.isHttp(it) }?.let { return it }
-
-        if (Intent.ACTION_VIEW == source.action) {
-            source.dataString?.trim()?.takeIf { Util.isHttp(it) }?.let { return it }
-        }
-
-        if (Intent.ACTION_SEND == source.action) {
-            val shared = source.getCharSequenceExtra(Intent.EXTRA_TEXT)?.toString()?.trim().orEmpty()
-            val match = Regex("""https?://\S+""", RegexOption.IGNORE_CASE)
-                .find(shared)
-                ?.value
-                ?.trimEnd('.', ',', ';', ')', ']', '}', '，', '。', '；')
-            if (!match.isNullOrBlank() && Util.isHttp(match)) return match
-        }
-        return null
+        IncomingShareHandler.extractUrl(intent)?.let { newTab(it, true) }
     }
 
     override fun onBackPressed() {
@@ -777,9 +693,8 @@ class BrowserActivity : AppCompatActivity() {
 
     override fun onDestroy() {
         saveTabs()
-        tabs.forEach {
-            it.web.stopLoading()
-        }
+        fileChooserCoordinator.cancelPending()
+        tabSessions.destroy()
         super.onDestroy()
     }
 }
