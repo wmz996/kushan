@@ -1,5 +1,8 @@
 package com.kushan.browser.workspace
 
+import org.json.JSONArray
+import org.json.JSONObject
+
 /** Presentation modes that the workspace UI can render. */
 enum class WorkspaceMode {
     TABS,
@@ -37,7 +40,7 @@ class WorkspaceController {
         private set
 
     fun createGroup(name: String): TabGroup {
-        val normalized = name.trim().take(40).ifBlank { "新分组" }
+        val normalized = normalizeName(name)
         val group = MutableGroup(nextGroupId++, normalized)
         mutableGroups.add(group)
         return TabGroup(group.id, group.name, emptyList())
@@ -45,7 +48,7 @@ class WorkspaceController {
 
     fun renameGroup(groupId: Long, name: String): Boolean {
         val group = mutableGroups.firstOrNull { it.id == groupId } ?: return false
-        group.name = name.trim().take(40).ifBlank { group.name }
+        group.name = normalizeName(name).ifBlank { group.name }
         return true
     }
 
@@ -80,4 +83,81 @@ class WorkspaceController {
 
     fun removeGroup(groupId: Long): Boolean =
         mutableGroups.removeAll { it.id == groupId }
+
+    /** JSON is small workspace metadata only; WebView contents are never serialized here. */
+    fun serialize(): String {
+        val groupArray = JSONArray()
+        mutableGroups.forEach { group ->
+            val tabArray = JSONArray()
+            group.tabIds.forEach(tabArray::put)
+            groupArray.put(
+                JSONObject()
+                    .put("id", group.id)
+                    .put("name", group.name)
+                    .put("tabIds", tabArray)
+            )
+        }
+        return JSONObject()
+            .put("version", 1)
+            .put("mode", mode.name)
+            .put("groups", groupArray)
+            .toString()
+    }
+
+    /**
+     * Restores only groups referencing currently restored tabs.
+     * Duplicate tab memberships are resolved by keeping the first valid group entry.
+     */
+    fun restore(serialized: String, validTabIds: Set<Int>) {
+        clear()
+        if (serialized.isBlank() || validTabIds.isEmpty()) return
+
+        try {
+            val root = JSONObject(serialized)
+            if (root.optInt("version", 0) != 1) return
+
+            mode = runCatching {
+                WorkspaceMode.valueOf(root.optString("mode", WorkspaceMode.TABS.name))
+            }.getOrDefault(WorkspaceMode.TABS)
+
+            val groupArray = root.optJSONArray("groups") ?: return
+            val usedGroupIds = mutableSetOf<Long>()
+            val assignedTabs = mutableSetOf<Int>()
+            var maxGroupId = 0L
+
+            for (index in 0 until groupArray.length()) {
+                val item = groupArray.optJSONObject(index) ?: continue
+                val groupId = item.optLong("id", 0L)
+                if (groupId <= 0L || !usedGroupIds.add(groupId)) continue
+
+                val group = MutableGroup(
+                    id = groupId,
+                    name = normalizeName(item.optString("name", "新分组"))
+                )
+                val tabArray = item.optJSONArray("tabIds")
+                if (tabArray != null) {
+                    for (tabIndex in 0 until tabArray.length()) {
+                        val tabId = tabArray.optInt(tabIndex, -1)
+                        if (tabId in validTabIds && assignedTabs.add(tabId)) {
+                            group.tabIds.add(tabId)
+                        }
+                    }
+                }
+                mutableGroups.add(group)
+                if (groupId > maxGroupId) maxGroupId = groupId
+            }
+            nextGroupId = maxGroupId + 1L
+        } catch (_: Exception) {
+            clear()
+        }
+    }
+
+    fun clear() {
+        mutableGroups.clear()
+        nextGroupId = 1L
+        mode = WorkspaceMode.TABS
+    }
+
+    private fun normalizeName(value: String): String =
+        value.trim().take(40).ifBlank { "新分组" }
 }
