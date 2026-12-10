@@ -28,12 +28,18 @@ class TabSessionController(
 
     fun create(url: String, select: Boolean = true): Tab {
         val tab = repository.create()
-        val webView = webViewHost.create(tab.id, desktopMode())
-        configureWebView(tab, webView)
-        webViewHost.attach(container, tab.id)
-        if (select) select(tab)
-        webView.loadUrl(url)
-        return tab
+        try {
+            val webView = webViewHost.create(tab.id, desktopMode())
+            configureWebView(tab, webView)
+            webViewHost.attach(container, tab.id)
+            if (select) select(tab)
+            webView.loadUrl(url)
+            return tab
+        } catch (error: Exception) {
+            webViewHost.destroy(tab.id)
+            repository.remove(tab)
+            throw error
+        }
     }
 
     fun select(tab: Tab): Boolean {
@@ -73,13 +79,9 @@ class TabSessionController(
     fun restoreUrls(serialized: String, limit: Int = 8): List<String> =
         repository.restoreUrls(serialized, limit)
 
-    fun pauseCurrent() {
-        current?.let { webViewHost.require(it.id).onPause() }
-    }
+    fun pauseAll() = webViewHost.pauseAll()
 
-    fun resumeCurrent() {
-        current?.let { webViewHost.require(it.id).onResume() }
-    }
+    fun resumeAll() = webViewHost.resumeAll()
 
     fun destroy() {
         webViewHost.destroyAll()
