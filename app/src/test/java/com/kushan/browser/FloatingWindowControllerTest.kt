@@ -116,4 +116,34 @@ class FloatingWindowControllerTest {
         assertEquals(1L, controller.create(2, viewport)?.id)
     }
 
+    @Test
+    fun minimumWindowSizeScalesWithDisplayDensity() {
+        val controller = FloatingWindowController()
+        val highDensityViewport = WindowViewport(1200, 2400, density = 3f)
+
+        val window = controller.create(9, highDensityViewport)!!
+
+        assertTrue(window.width >= 720)
+        assertTrue(window.height >= 540)
+        controller.resize(window.id, 1, 1, highDensityViewport)
+        val resized = controller.all.single()
+        assertEquals(720, resized.width)
+        assertEquals(540, resized.height)
+    }
+
+    @Test
+    fun snapsWindowToNearbyEdgesAndCorners() {
+        val controller = FloatingWindowController()
+        val window = controller.create(4, viewport)!!
+        val maxX = viewport.width - window.width
+        val maxY = viewport.height - window.height
+
+        assertTrue(controller.move(window.id, maxX - 12, maxY - 18, viewport))
+        assertTrue(controller.snapToEdges(window.id, viewport, thresholdPx = 24))
+
+        val snapped = controller.all.single()
+        assertEquals(maxX, snapped.x)
+        assertEquals(maxY, snapped.y)
+    }
+
 }
