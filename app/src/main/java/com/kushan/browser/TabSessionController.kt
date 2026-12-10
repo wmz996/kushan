@@ -81,7 +81,7 @@ class TabSessionController(
     }
 
     fun destroy() {
-        webViewHost.destroyAll(container)
+        webViewHost.destroyAll()
         repository.clear()
     }
 }
