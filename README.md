@@ -75,7 +75,7 @@ gradle :app:assembleDebug
 - **TLS 错误一律阻断**，不提供"继续访问"按钮；Safe Browsing 保持开启。
 - **下载重定向逐跳校验**：每一跳都重新解析，禁止 HTTPS 降级到 HTTP，并且按目标域名重新取 Cookie，绝不把源站 Cookie 带到别的域。
 - **服务密钥进 Keystore**：翻译用的 API Key 用 Android Keystore 的 AES-GCM 加密后再落盘，明文键会被迁移并删除。
-- **下载默认私有**：没选目录时文件落在应用私有目录（`Android/data/.../files/downloads`），别的应用和文件管理器看不到，卸载即清。要放到公共位置就显式选一个 SAF 目录。
+- **下载默认写入公共下载目录**：Android 10+ 未指定 SAF 目录时，通过 MediaStore 将单个文件写入 `Download/Kushan`，文件管理器可见；应用只获得本次创建记录的访问能力，不申请全盘存储权限。用户指定 SAF 目录后则只写入用户授权的位置。Android 9 及更早版本回退到应用私有目录。
 
 边界也得说清楚：WebView 的所有站点共用一个进程和一个存储分区，这不是 Chrome 那种按站点隔离的沙箱。所以**别拿它登主账号**这条建议不变——不是因为实现偷懒，是这套运行时的账。
 
