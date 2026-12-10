@@ -150,7 +150,7 @@ class FloatingWindowControllerTest {
     fun edgeSnapDoesNotMoveWindowWhenItIsAwayFromEdges() {
         val controller = FloatingWindowController()
         val window = controller.create(6, viewport)!!
-        val x = 300
+        val x = 100
         val y = 400
 
         assertTrue(controller.move(window.id, x, y, viewport))
