@@ -543,6 +543,7 @@ class BrowserActivity : AppCompatActivity() {
 
             override fun onReceivedTitle(tab: Tab, title: String?) {
                 tab.title = title ?: ""
+                floatingWorkspace.refreshTitle(tab)
                 (tabList.adapter as? TabAdapter)?.notifyDataSetChanged()
             }
 
