@@ -50,6 +50,7 @@ class TabSessionController(
      * Returns the selected tab after the operation.
      */
     fun close(tab: Tab, homeUrl: String): Tab? {
+        if (!tabs.contains(tab)) return current
         if (tabs.size <= 1) {
             webViewHost.require(tab.id).loadUrl(homeUrl)
             return current
