@@ -61,6 +61,11 @@
             android:theme="@style/Theme.Kushan" />
 
         <activity
+            android:name=".DownloadsActivity"
+            android:exported="false"
+            android:theme="@style/Theme.Kushan" />
+
+        <activity
             android:name=".BookmarksActivity"
             android:configChanges="orientation|screenSize|screenLayout|keyboardHidden"
             android:exported="false"
