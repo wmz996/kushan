@@ -131,10 +131,6 @@ class BrowserActivity : AppCompatActivity() {
     }
 
     private fun closeTab(tab: Tab) {
-        if (tabs.size <= 1) {
-            tab.web.loadUrl(Prefs.HOME)
-            return
-        }
         val wasCurrent = current === tab
         val selected = tabSessions.close(tab, Prefs.HOME)
         if (wasCurrent && selected != null) select(selected)
