@@ -87,6 +87,12 @@ class FloatingWorkspaceView(
         onChanged()
     }
 
+    fun refreshTitle(tab: Tab) {
+        state.findByTab(tab.id)?.let { window ->
+            views[window.id]?.title?.text = tab.title.ifBlank { tab.url }
+        }
+    }
+
     fun removeTab(tabId: Int) {
         val window = state.findByTab(tabId) ?: return
         views.remove(window.id)?.let { container.removeView(it.root) }
